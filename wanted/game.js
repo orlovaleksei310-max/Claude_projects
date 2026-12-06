@@ -72,7 +72,8 @@
   }
   const zoneBy = id => zones.find(z => z.id === id);
   // collision: circle against the solid rectangles of nearby blocks
-  function solidsNear(x, y) { const ci = clamp(Math.floor(x / B), 0, N - 1), cj = clamp(Math.floor(y / B), 0, N - 1), out = []; for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const c = cells[i] && cells[i][j]; if (c) for (const s of c.solids) out.push(s); } return out; }
+  let INT = null;   // the building you are inside (null = out in the city)
+  function solidsNear(x, y) { if (INT) return INT.solids; const ci = clamp(Math.floor(x / B), 0, N - 1), cj = clamp(Math.floor(y / B), 0, N - 1), out = []; for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const c = cells[i] && cells[i][j]; if (c) for (const s of c.solids) out.push(s); } return out; }
   function pushOut(x, y, r) {
     let hit = false, nx = 0, ny = 0;
     for (const s of solidsNear(x, y)) {
@@ -81,14 +82,15 @@
       if (d2 < 1e-6) { const l = x - s.x, rt = s.x + s.w - x, t = y - s.y, bt = s.y + s.h - y, m = Math.min(l, rt, t, bt); if (m === l) { x = s.x - r; nx -= 1; } else if (m === rt) { x = s.x + s.w + r; nx += 1; } else if (m === t) { y = s.y - r; ny -= 1; } else { y = s.y + s.h + r; ny += 1; } }
       else { const d = Math.sqrt(d2); x = px + dx / d * r; y = py + dy / d * r; nx += dx / d; ny += dy / d; }
     }
-    if (x < r) { x = r; hit = true; nx += 1; } if (y < r) { y = r; hit = true; ny += 1; } if (x > WORLD - r) { x = WORLD - r; hit = true; nx -= 1; } if (y > WORLD - r) { y = WORLD - r; hit = true; ny -= 1; }
+    const bw = INT ? INT.def.w : WORLD, bh = INT ? INT.def.h : WORLD;
+    if (x < r) { x = r; hit = true; nx += 1; } if (y < r) { y = r; hit = true; ny += 1; } if (x > bw - r) { x = bw - r; hit = true; nx -= 1; } if (y > bh - r) { y = bh - r; hit = true; ny -= 1; }
     return { x, y, hit, nx, ny };
   }
   function pointSolid(x, y) { for (const s of solidsNear(x, y)) if (x > s.x && x < s.x + s.w && y > s.y && y < s.y + s.h) return s; return null; }
   function los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 14); for (let k = 1; k < n; k++) { const t = k / n, s = pointSolid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); if (s && s.kind !== 'tree' && s.kind !== 'pond' && s.kind !== 'water') return false; } return true; }
 
   // ------------------------------------------------------------------ state
-  const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3 };
+  const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4 };
   let state = S.MENU, time = 0, dayT = 0.3, shake = 0, buttons = [];
   let cars = [], peds = [], foes = [], bullets = [], items = [], parts = [], floats = [];
   let heat = 0, lostT = 0, sirenT = 0, copCd = 0, flow = null, flowT = 0, banner = null, busted = 0, paused = false, msgs = [], garageT = 0, shopMsg = '';
@@ -101,7 +103,7 @@
     { n: 'Rifle', dmg: 34, rate: 0.4, spd: 1150, spr: 0.012, pel: 1, range: 900, col: '#b4f08a', price: 1000, pack: 30, packPrice: 60, max: 120 }
   ];
   const P = { x: 0, y: 0, a: 0, hp: 100, max: 100, armor: 0, cash: 0, w: 0, wp: [], veh: null, cd: 0, r: 10, flash: 0, sprint: 0, ko: 0, vx: 0, vy: 0, anim: 0, kills: 0 };
-  function freshPlayer() { P.hp = 100; P.armor = 0; P.cash = 200; P.w = 0; P.veh = null; P.wp = [{ own: true, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }]; P.bag = new Array(9).fill(null); heat = 0; lostT = 0; }
+  function freshPlayer() { P.hp = 100; P.armor = 0; P.cash = 200; P.w = 0; P.veh = null; P.wp = [{ own: true, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }]; P.bag = new Array(9).fill(null); P.bank = 0; P.outfit = 0; heat = 0; lostT = 0; }
   // 9-slot backpack: guns, medkits and armor vests each take a slot (medkits and vests stack up to 5). Fists are always available.
   const bagFree = () => P.bag.findIndex(s => !s);
   function addGunToBag(w) { const i = bagFree(); if (i < 0) return false; P.bag[i] = { t: 'gun', w }; P.wp[w].own = true; return true; }
@@ -116,13 +118,14 @@
   function cycleWeapon(dir) { const list = [0].concat(P.bag.filter(s => s && s.t === 'gun').map(s => s.w)); let k = list.indexOf(P.w); if (k < 0) k = 0; P.w = list[(k + dir + list.length) % list.length]; blip(700, 0.04, 'triangle', 0.03, 1.2); }
   function punch() {
     if (P.cd > 0) return; P.cd = 0.38; P.punchT = 0.16; blip(170, 0.07, 'triangle', 0.05, 0.6); const px = P.x + Math.cos(P.a) * 24, py = P.y + Math.sin(P.a) * 24;
-    for (const f of foes) if (!f.down && Math.hypot(f.x - px, f.y - py) < 20 + f.r) { f.hp -= 12; f.vx = Math.cos(P.a) * 90; f.vy = Math.sin(P.a) * 90; f.x += Math.cos(P.a) * 5; f.y += Math.sin(P.a) * 5; floater(f.x, f.y - 14, '12', '#ffe08a'); puff(px, py, '#fff', 4, 90, 0.25); blip(120, 0.08, 'sawtooth', 0.05, 0.6); if (f.fac === 'cop') addHeat(6); }
-    for (const p of peds) if (!p.ko && Math.hypot(p.x - px, p.y - py) < 24) { p.hp -= 12; scarePeds(p.x, p.y, 200); puff(px, py, '#fff', 4, 90, 0.25); if (p.hp <= 0) knockPed(p, P.a, 150, true); }
+    if (!INT) for (const f of foes) if (!f.down && Math.hypot(f.x - px, f.y - py) < 20 + f.r) { f.hp -= 12; f.vx = Math.cos(P.a) * 90; f.vy = Math.sin(P.a) * 90; f.x += Math.cos(P.a) * 5; f.y += Math.sin(P.a) * 5; floater(f.x, f.y - 14, '12', '#ffe08a'); puff(px, py, '#fff', 4, 90, 0.25); blip(120, 0.08, 'sawtooth', 0.05, 0.6); if (f.fac === 'cop') addHeat(6); }
+    if (!INT) for (const p of peds) if (!p.ko && Math.hypot(p.x - px, p.y - py) < 24) { p.hp -= 12; scarePeds(p.x, p.y, 200); puff(px, py, '#fff', 4, 90, 0.25); if (p.hp <= 0) knockPed(p, P.a, 150, true); }
   }
   const DV = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
   const laneOff = d => ({ x: -DV[d].y * LANE, y: DV[d].x * LANE });   // right-hand traffic
-  const stars = () => heat <= 0 ? 0 : Math.min(5, Math.ceil(heat / 20));
-  function addHeat(n) { const was = stars(); heat = clamp(heat + n, 0, 100); lostT = 0; if (stars() > was) { blip(900, 0.15, 'square', 0.05, 0.6); say('WANTED LEVEL ' + '★'.repeat(stars())); } }
+  const stars = () => heat < 12 ? 0 : Math.min(5, 1 + Math.floor((heat - 12) / 22));   // 1 star at 12 heat, then every 22
+  function addHeat(n) { const was = stars(); if (!copNear(450)) n *= 0.35;   // crimes nobody official sees barely count
+    heat = clamp(heat + n, 0, 100); if (n > 0) lostT = 0; if (stars() > was) { blip(900, 0.15, 'square', 0.05, 0.6); say('WANTED LEVEL ' + '★'.repeat(stars())); } }
   function say(t, c) { msgs.unshift({ t, c: c || '#fff', life: 3.2 }); if (msgs.length > 4) msgs.pop(); }
   function puff(x, y, col, n, sp, life) { for (let k = 0; k < n; k++) { const a = rnd(0, TAU), v = rnd(sp * 0.3, sp); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(0.25, life || 0.5), max: life || 0.5, col, r: rnd(2, 4) }); } }
   function floater(x, y, t, c) { floats.push({ x, y, t, c: c || '#fff', life: 1.2 }); }
@@ -275,9 +278,9 @@
   }
   function playerFire() {
     if (P.w === 0) { if (P.ko <= 0) punch(); return; }
-    const w = WEAPONS[P.w], st = P.wp[P.w]; if (P.cd > 0 || P.ko > 0) return; if (st.ammo <= 0) { if (P.cd <= 0) { blip(200, 0.05, 'square', 0.03, 0.8); P.cd = 0.25; } return; }
-    P.cd = w.rate; st.ammo--; fireBullet(P, P.a, w, 'p'); P.flash = 0.07; blip(P.w === 3 ? 130 : P.w === 4 ? 170 : 380, 0.08, 'square', 0.045, 0.45);
-    shake = Math.max(shake, P.w === 3 ? 4 : 1.5); if (copNear(420)) addHeat(0.7); scarePeds(P.x, P.y, 240);
+    const w = WEAPONS[P.w], st = P.wp[P.w]; if (P.cd > 0 || P.ko > 0) return; const free = INT && INT.rangeT > 0; if (st.ammo <= 0 && !free) { if (P.cd <= 0) { blip(200, 0.05, 'square', 0.03, 0.8); P.cd = 0.25; } return; }
+    P.cd = w.rate; if (!free) st.ammo--; fireBullet(P, P.a, w, 'p'); P.flash = 0.07; blip(P.w === 3 ? 130 : P.w === 4 ? 170 : 380, 0.08, 'square', 0.045, 0.45);
+    shake = Math.max(shake, P.w === 3 ? 4 : 1.5); if (!INT) { if (copNear(420)) addHeat(0.7); scarePeds(P.x, P.y, 240); }
   }
   const FOE = { thug: { hp: 42, r: 10, spd: 78, dmg: 4, rate: 1.3, spr: 0.18, col: '#e8703a', pel: 1, bul: 430 }, brute: { hp: 95, r: 13, spd: 62, dmg: 3.5, rate: 1.9, spr: 0.3, col: '#c4402a', pel: 3, bul: 380 }, boss: { hp: 520, r: 17, spd: 70, dmg: 4, rate: 1.6, spr: 0.22, col: '#7a2bd9', pel: 3, bul: 450 }, cop: { hp: 45, r: 10, spd: 95, dmg: 4, rate: 1.1, spr: 0.14, col: '#7ad0ff', pel: 1, bul: 460 }, swat: { hp: 85, r: 11, spd: 88, dmg: 4.5, rate: 1.3, spr: 0.18, col: '#7ad0ff', pel: 2, bul: 420 } };
   function mkFoe(x, y, kind, fac) { const f = FOE[kind]; return { x, y, r: f.r, hp: f.hp, max: f.hp, fac: fac || 'gang', kind, cd: rnd(0.6, 1.8), ko: 0, a: 0, anim: rnd(0, 6), burst: 0, vx: 0, vy: 0, mission: false, home: { x, y } }; }
@@ -294,7 +297,8 @@
     for (let k = bullets.length - 1; k >= 0; k--) {
       const b = bullets[k]; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; let dead = b.life <= 0;
       if (!dead) { const s = pointSolid(b.x, b.y); if (s && s.kind !== 'water' && s.kind !== 'pond' && !(s.kind === 'tree' && Math.random() < 0.5)) { dead = true; puff(b.x, b.y, '#ddd', 3, 90, 0.25); } }
-      if (!dead && b.own === 'p') {
+      if (!dead && b.own === 'p' && INT) { if (rangeHit(b)) dead = true; }
+      else if (!dead && b.own === 'p') {
         for (const f of foes) if (!f.ko && Math.hypot(f.x - b.x, f.y - b.y) < f.r + 3) { f.hp -= b.dmg; dead = true; puff(b.x, b.y, '#fff', 4, 100, 0.3); floater(f.x, f.y - 14, '' + Math.round(b.dmg), '#ffe08a'); blip(500, 0.04, 'triangle', 0.03, 0.8); if (f.fac === 'cop') { addHeat(f.hp <= 0 ? 25 : 4); } else if (f.fac === 'gang' && f.hp <= 0 && f.kind !== 'boss') { /* gang KO */ } break; }
         if (!dead) for (const p of peds) if (!p.ko && Math.hypot(p.x - b.x, p.y - b.y) < 11) { p.hp -= b.dmg; dead = true; scarePeds(p.x, p.y, 200); if (p.hp <= 0) knockPed(p, Math.atan2(b.vy, b.vx), 160, true); break; }
         if (!dead) for (const c of cars) if (c !== P.veh) for (const q of carCircles(c)) if (Math.hypot(q.x - b.x, q.y - b.y) < q.r + 2) { dead = true; puff(b.x, b.y, '#ffd', 3, 90, 0.2); if (c.kind === 'cop') { hurtCar(c, b.dmg * 0.3); addHeat(1); } else hurtCar(c, b.dmg * 0.25); if (c.kind === 'traffic') { c.honk = 1; scarePeds(c.x, c.y, 160); } break; }
@@ -340,14 +344,9 @@
       const r = pushOut(P.x, P.y, P.r); P.x = r.x; P.y = r.y;
       if (inp.aimA !== null) P.a = inp.aimA; else P.a = Math.atan2(inp.ay - P.y, inp.ax - P.x);
       if (inp.fire) playerFire();
-      if (inp.act) {
-        const z = nearZone(); if (z && z.id === 'gun') { state = S.SHOP; shopMsg = ''; }
-        else if (z && z.id === 'hospital') { if (P.hp >= P.max) say('You are already healthy.'); else if (P.cash >= 50 || P.hp < 30) { P.cash = Math.max(0, P.cash - (P.hp < 30 ? 0 : 50)); P.hp = P.max; say('Patched up!' + (P.hp < 30 ? '' : ' -$50'), '#7affd2'); blip(660, 0.25, 'triangle', 0.05, 1.5); } else say('Need $50.', '#ffb'); }
-        else if (z && z.id === 'safe') { P.hp = P.max; save(); say('Game saved. You rest up.', '#d9b8ff'); blip(500, 0.3, 'sine', 0.05, 1.5); dayT += 0.12; }
-        else { const c = nearestCar(58); if (c) enterCar(c); }
-      }
+      if (inp.act) { if (INT) interiorAct(); else { const z = nearZone(); if (z && ENTER[z.id]) enterBuilding(z); else { const c = nearestCar(58); if (c) enterCar(c); } } }
       // cars and enemies can bump you
-      for (const c of cars) if ((Math.abs(c.v) > 60) && !c.dead && Math.abs(c.x - P.x) < 50 && Math.abs(c.y - P.y) < 50) for (const q of carCircles(c)) if (Math.hypot(q.x - P.x, q.y - P.y) < q.r + P.r) { hurtPlayer(Math.abs(c.v) * 0.07); const a = Math.atan2(P.y - q.y, P.x - q.x); P.vx += Math.cos(a) * 160; P.vy += Math.sin(a) * 160; blip(140, 0.1, 'sawtooth', 0.05, 0.5); c.v *= 0.6; if (c.kind === 'cop') { P.invul = 0.4; } break; }
+      if (!INT) for (const c of cars) if ((Math.abs(c.v) > 60) && !c.dead && Math.abs(c.x - P.x) < 50 && Math.abs(c.y - P.y) < 50) for (const q of carCircles(c)) if (Math.hypot(q.x - P.x, q.y - P.y) < q.r + P.r) { hurtPlayer(Math.abs(c.v) * 0.07); const a = Math.atan2(P.y - q.y, P.x - q.x); P.vx += Math.cos(a) * 160; P.vy += Math.sin(a) * 160; blip(140, 0.1, 'sawtooth', 0.05, 0.5); c.v *= 0.6; if (c.kind === 'cop') { P.invul = 0.4; } break; }
     }
   }
   const nearZone = () => { for (const z of zones) if (Math.hypot(z.x - P.x, z.y - P.y) < z.r) return z; return null; };
@@ -383,7 +382,7 @@
     const star = stars(), want = [0, 1, 3, 4, 5, 6][star], have = cars.filter(c => c.kind === 'cop' && !c.dead).length;
     if (star > 0) { copCd -= dt; if (have < want && copCd <= 0) { spawnCop(star >= 4 && Math.random() < 0.35); copCd = 2.2; } }
     // wanted level slowly cools off when no cop can see you
-    if (star > 0) { if (copNear(380) && los({ x: P.x, y: P.y }, nearestCopPos())) lostT = 0; else lostT += dt; if (lostT > 7) { heat = Math.max(0, heat - dt * 7); if (heat <= 0) { say('The police lost you.', '#7affd2'); heat = 0; } } }
+    if (star > 0) { if (copNear(380) && los({ x: P.x, y: P.y }, nearestCopPos())) lostT = 0; else lostT += dt; if (lostT > 5) { heat = Math.max(0, heat - dt * 9); if (stars() === 0) { say('The police lost you.', '#7affd2'); heat = 0; } } } else if (heat > 0) heat = Math.max(0, heat - dt * 3);
     if (star > 0 && have > 0) { sirenT -= dt; if (sirenT <= 0 && cars.some(c => c.kind === 'cop' && Math.hypot(c.x - P.x, c.y - P.y) < 700)) { blip(850, 0.2, 'sine', 0.03, 1); setTimeout(() => blip(650, 0.2, 'sine', 0.03, 1), 220); sirenT = 0.5; } }
   }
   function nearestCopPos() { let b = P, bd = 1e9; for (const c of cars) if (c.kind === 'cop') { const d = Math.hypot(c.x - P.x, c.y - P.y); if (d < bd) { bd = d; b = c; } } for (const f of foes) if (f.fac === 'cop' && !f.ko) { const d = Math.hypot(f.x - P.x, f.y - P.y); if (d < bd) { bd = d; b = f; } } return { x: b.x, y: b.y }; }
@@ -453,7 +452,7 @@
   }
   function failMission(why) { if (!M.run) return; M.run = false; foes = foes.filter(f => !f.mission); cars = cars.filter(c => !(c.target)); banner = { t: 'MISSION FAILED', sub: why || '', life: 3, bad: true }; blip(200, 0.4, 'sawtooth', 0.06, 0.5); }
   function tickMission(dt) {
-    if (!M.run) { if (M.idx < MISSIONS.length && !(busted > 0)) { const s = MISSIONS[M.idx].start; if (Math.hypot(s.x - P.x, s.y - P.y) < 46 && heat === 0) startMission(); } return; }
+    if (!M.run) { if (M.idx < MISSIONS.length && !(busted > 0)) { const s = MISSIONS[M.idx].start; if (Math.hypot(s.x - P.x, s.y - P.y) < 46 && stars() === 0) startMission(); } return; }
     const m = MISSIONS[M.idx], s = m.steps[M.step]; M.t += dt; if (!s) return;
     if (s.say) { M.sayT = M.t; if (M.t > 3.6) nextStep(); return; }
     if (s.time && M.t > s.time) return failMission('Out of time!');
@@ -468,20 +467,119 @@
 
   // ------------------------------------------------------------------ busted, saving, shop
   function bust() {
-    if (busted > 0) return; busted = 3.2; P.hp = 0; P.cause = heat > 0 && copNear(300) ? 'BUSTED!' : 'KNOCKED OUT!'; if (P.veh) exitCar(true); blip(180, 0.6, 'sawtooth', 0.07, 0.4);
+    if (busted > 0) return; busted = 3.2; P.hp = 0; P.cause = stars() > 0 && copNear(300) ? 'BUSTED!' : 'KNOCKED OUT!'; if (P.veh) exitCar(true); blip(180, 0.6, 'sawtooth', 0.07, 0.4);
   }
   function respawnPlayer() {
     const z = zoneBy(P.cause === 'BUSTED!' ? 'police' : 'hospital'); const fee = Math.min(P.cash, Math.max(20, Math.floor(P.cash * 0.1))); P.cash -= fee; P.x = z.x; P.y = z.y + 36; P.hp = 70; P.armor = 0; P.vx = P.vy = 0; heat = 0; lostT = 0; busted = 0; P.invul = 2;
     foes = foes.filter(f => f.fac !== 'cop' && !f.mission); bullets = []; cars = cars.filter(c => c.kind !== 'cop'); if (M.run) failMission('You were taken out.'); say(z.name + ': you were let go.   -$' + fee, '#ffb');
   }
-  function save() { try { localStorage.setItem('wantedSave', JSON.stringify({ cash: P.cash, idx: M.idx, wp: P.wp.map(w => ({ own: w.own, ammo: w.ammo })), bag: P.bag, armor: P.armor, dayT, kills: P.kills })); } catch (e) { /* storage blocked */ } }
+  function save() { try { localStorage.setItem('wantedSave', JSON.stringify({ cash: P.cash, idx: M.idx, wp: P.wp.map(w => ({ own: w.own, ammo: w.ammo })), bag: P.bag, bank: P.bank, outfit: P.outfit, armor: P.armor, dayT, kills: P.kills })); } catch (e) { /* storage blocked */ } }
   function loadSave() {
     try { const d = JSON.parse(localStorage.getItem('wantedSave') || 'null'); if (!d) return false; P.cash = d.cash; M.idx = clamp(d.idx | 0, 0, MISSIONS.length);
       let wp = (d.wp || []).map(w => ({ own: !!w.own, ammo: w.ammo | 0 })); if (wp.length === 4) wp.unshift({ own: true, ammo: 0 });   // older saves had no fists slot
       while (wp.length < 5) wp.push({ own: false, ammo: 0 }); wp[0] = { own: true, ammo: 0 }; for (let k = 1; k < 5; k++) wp[k].ammo = Math.min(wp[k].ammo, WEAPONS[k].max); P.wp = wp;
       if (Array.isArray(d.bag)) P.bag = d.bag.slice(0, 9).concat(new Array(Math.max(0, 9 - d.bag.length)).fill(null)); else { P.bag = new Array(9).fill(null); let n = 0; for (let k = 1; k < 5; k++) if (wp[k].own) P.bag[n++] = { t: 'gun', w: k }; }
       for (let k = 1; k < 5; k++) if (P.wp[k].own && !P.bag.some(b => b && b.t === 'gun' && b.w === k)) P.wp[k].own = false;
-      P.armor = d.armor || 0; dayT = d.dayT || 0.3; P.kills = d.kills || 0; P.w = 0; return true; } catch (e) { return false; }
+      P.armor = d.armor || 0; P.bank = d.bank || 0; P.outfit = (d.outfit | 0) % OUTFITS.length; dayT = d.dayT || 0.3; P.kills = d.kills || 0; P.w = 0; return true; } catch (e) { return false; }
+  }
+
+  // ------------------------------------------------------------------ buildings you can walk into (the world pauses while you are inside)
+  const OUTFITS = ['#ff7a2a', '#3ac9c9', '#b07be8', '#6fcf7c', '#ff5a8a', '#f2c14e', '#ffffff', '#2f2f3a'];
+  const ENTER = { police: 1, hospital: 1, gun: 1, safe: 1, bank: 1, mall: 1 };
+  const INTERIORS = {
+    gun: { name: 'BANG & CO', w: 640, h: 440, floor: ['#8a6a4a', '#7e5f42'], wall: '#3a2a20', door: { x: 320, y: 420 },
+      solids: [{ x: 190, y: 100, w: 260, h: 36, kind: 'counter' }, { x: 30, y: 12, w: 580, h: 24, kind: 'rack' }, { x: 80, y: 250, w: 100, h: 46, kind: 'case' }, { x: 460, y: 250, w: 100, h: 46, kind: 'case' }, { x: 270, y: 310, w: 100, h: 46, kind: 'case' }, { x: 12, y: 110, w: 24, h: 200, kind: 'shelf' }, { x: 604, y: 110, w: 24, h: 200, kind: 'shelf' }],
+      npcs: [{ x: 320, y: 70, shirt: '#d9863a', hat: '#222', name: 'Bang Bob' }], spots: [{ x: 320, y: 170, r: 46, id: 'shop', label: 'Shop for guns' }] },
+    hospital: { name: 'NEON GENERAL HOSPITAL', w: 640, h: 460, floor: ['#e6eef2', '#d8e4ea'], wall: '#7a9aa8', door: { x: 320, y: 440 },
+      solids: [{ x: 190, y: 110, w: 260, h: 34, kind: 'desk' }, { x: 40, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 150, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 416, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 526, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 24, y: 24, w: 34, h: 34, kind: 'plant' }, { x: 582, y: 24, w: 34, h: 34, kind: 'plant' }, { x: 300, y: 330, w: 40, h: 40, kind: 'plant' }],
+      npcs: [{ x: 320, y: 80, shirt: '#ffffff', hair: '#5a3a1e', name: 'Dr. Lee' }], spots: [{ x: 320, y: 178, r: 46, id: 'heal', label: 'Get patched up ($50)' }] },
+    police: { name: 'NEON BAY POLICE HQ', w: 720, h: 480, floor: ['#9ea6b6', '#929aac'], wall: '#2a3350', door: { x: 360, y: 460 },
+      solids: [{ x: 240, y: 130, w: 230, h: 34, kind: 'desk' }, { x: 540, y: 40, w: 160, h: 170, kind: 'cell' }, { x: 40, y: 20, w: 60, h: 14, kind: 'poster' }, { x: 130, y: 20, w: 60, h: 14, kind: 'poster' }, { x: 24, y: 130, w: 40, h: 40, kind: 'plant' }, { x: 330, y: 330, w: 70, h: 30, kind: 'bench' }, { x: 480, y: 330, w: 70, h: 30, kind: 'bench' }],
+      lane: { x: 30, y: 300, w: 290, h: 150 }, npcs: [{ x: 355, y: 95, shirt: '#2f5fb0', hat: '#1f3f8a', badge: true, name: 'Officer Kim' }, { x: 620, y: 150, shirt: '#d9702e', band: '#222', name: 'Prisoner' }],
+      spots: [{ x: 355, y: 200, r: 44, id: 'tips', label: 'Chat with the officer' }, { x: 160, y: 250, r: 46, id: 'range', label: 'Shooting range ($10)' }] },
+    safe: { name: 'YOUR SAFEHOUSE', w: 560, h: 400, floor: ['#8a7098', '#7e6590'], wall: '#3a2a50', door: { x: 280, y: 380 },
+      solids: [{ x: 30, y: 40, w: 96, h: 58, kind: 'bed', col: '#b98aff' }, { x: 250, y: 56, w: 130, h: 46, kind: 'sofa' }, { x: 275, y: 14, w: 80, h: 16, kind: 'tv' }, { x: 430, y: 30, w: 110, h: 42, kind: 'counter' }, { x: 230, y: 230, w: 80, h: 56, kind: 'table' }, { x: 480, y: 200, w: 54, h: 110, kind: 'wardrobe' }],
+      npcs: [], spots: [{ x: 90, y: 138, r: 44, id: 'sleep', label: 'Sleep & save game' }, { x: 436, y: 255, r: 44, id: 'outfit', label: 'Change outfit (free)' }] },
+    bank: { name: 'NEON BANK', w: 760, h: 520, floor: ['#d9d2c0', '#cdc5b0'], wall: '#5a4a28', door: { x: 380, y: 500 },
+      solids: [{ x: 250, y: 120, w: 260, h: 40, kind: 'counter' }, { x: 320, y: 14, w: 120, h: 28, kind: 'vault' }, { x: 110, y: 310, w: 110, h: 32, kind: 'bench' }, { x: 540, y: 310, w: 110, h: 32, kind: 'bench' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 700, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 340, y: 340, w: 80, h: 80, kind: 'fountain' }],
+      npcs: [{ x: 320, y: 92, shirt: '#2a4a7a', hair: '#222', name: 'Teller' }, { x: 440, y: 92, shirt: '#7a2a4a', hair: '#c9a14a', name: 'Teller' }, { x: 120, y: 160, shirt: '#333', hat: '#222', name: 'Guard' }], spots: [{ x: 380, y: 200, r: 50, id: 'bank', label: 'Bank: deposit / withdraw' }] },
+    mall: { name: 'NEON MALL', w: 860, h: 540, floor: ['#e8d9f0', '#dccbe8'], wall: '#6a3a6a', door: { x: 430, y: 520 },
+      solids: [{ x: 50, y: 20, w: 190, h: 74, kind: 'booth', col: '#ff7ab8', t: 'FASHION' }, { x: 335, y: 20, w: 190, h: 74, kind: 'booth', col: '#7a9aff', t: 'ARCADE' }, { x: 620, y: 20, w: 190, h: 74, kind: 'booth', col: '#ffb040', t: 'BURGERS' }, { x: 380, y: 240, w: 100, h: 100, kind: 'fountain' }, { x: 120, y: 330, w: 110, h: 30, kind: 'bench' }, { x: 630, y: 330, w: 110, h: 30, kind: 'bench' }, { x: 30, y: 200, w: 36, h: 36, kind: 'plant' }, { x: 794, y: 200, w: 36, h: 36, kind: 'plant' }],
+      npcs: [{ x: 140, y: 70, shirt: '#ffffff', hair: '#8a2b2b', name: 'Stylist' }, { x: 430, y: 70, shirt: '#2a2a3a', hair: '#222', name: 'Arcade' }, { x: 715, y: 70, shirt: '#ffd23f', hat: '#e84a2a', name: 'Cook' }, { x: 220, y: 280, shirt: '#3ac9c9', hair: '#222', wander: 1 }, { x: 640, y: 400, shirt: '#b07be8', hair: '#5a3a1e', wander: 1 }, { x: 330, y: 430, shirt: '#6fcf7c', hair: '#c9a14a', wander: 1 }],
+      spots: [{ x: 145, y: 140, r: 46, id: 'fashion', label: 'Fashion: new outfit ($30)' }, { x: 430, y: 140, r: 46, id: 'claw', label: 'Claw machine ($5)' }, { x: 715, y: 140, r: 46, id: 'burger', label: 'Burger ($12, heals 30)' }] }
+  };
+  function enterBuilding(z) {
+    if (P.veh) { say('Get out of the car first.', '#ffb'); return; }
+    if (stars() > 0 && z.id !== 'safe') { say('Too hot! Lose the police first.', '#ffb'); return; }
+    const def = INTERIORS[z.id]; INT = { id: z.id, def, solids: def.solids.map(s => Object.assign({}, s)), npcs: def.npcs.map(n => Object.assign({ a: 1.5, anim: rnd(0, 6), home: { x: n.x, y: n.y }, tx: n.x, ty: n.y, wt: 0 }, n)), back: { x: P.x, y: P.y }, rangeT: 0, targets: [], score: 0, tSpawn: 0, t: 0 };
+    P.x = def.door.x; P.y = def.door.y - 50; P.a = -Math.PI / 2; P.vx = P.vy = 0; bullets = []; parts = []; floats = []; cam.x = def.w / 2; cam.y = def.h / 2; cam.z = 1.4; banner = { t: def.name, sub: '', life: 1.8 }; blip(420, 0.12, 'triangle', 0.05, 1.4);
+  }
+  function exitInterior() { if (!INT) return; P.x = INT.back.x; P.y = INT.back.y; P.vx = P.vy = 0; INT = null; bullets = []; parts = []; floats = []; cam.x = P.x; cam.y = P.y; blip(360, 0.12, 'triangle', 0.05, 0.8); }
+  const intSpot = () => { if (!INT) return null; for (const s of INT.def.spots) if (Math.hypot(s.x - P.x, s.y - P.y) < s.r) return s; const d = INT.def.door; if (Math.hypot(d.x - P.x, d.y - 8 - P.y) < 44) return { id: 'leave', label: 'Leave', x: d.x, y: d.y - 8, r: 44 }; return null; };
+  function interiorAct() {
+    const s = intSpot(); if (!s) return;
+    if (s.id === 'leave') exitInterior();
+    else if (s.id === 'shop') { state = S.SHOP; shopMsg = ''; }
+    else if (s.id === 'bank') { state = S.BANK; shopMsg = ''; }
+    else if (s.id === 'heal') { if (P.hp >= P.max) say('You are already healthy.'); else if (P.cash >= 50 || P.hp < 30) { const free = P.hp < 30; P.cash = Math.max(0, P.cash - (free ? 0 : 50)); P.hp = P.max; say('Patched up!' + (free ? ' (on the house)' : ' -$50'), '#7affd2'); blip(660, 0.25, 'triangle', 0.05, 1.5); } else say('Need $50.', '#ffb'); }
+    else if (s.id === 'tips') say(pick(['Officer Kim: Keep it clean out there. Cops only chase what they can see.', 'Officer Kim: Garage paint jobs wash away your wanted level.', 'Officer Kim: The safehouse is a great place to hide when it gets hot.', 'Officer Kim: Try the shooting range. It is free ammo and easy cash.']), '#9ad0ff');
+    else if (s.id === 'range') { if (INT.rangeT > 0) return; if (P.w === 0 || P.wp[P.w].ammo <= 0) say('Equip a gun with ammo first (the range gives free ammo while you shoot).', '#ffb'); else if (P.cash < 10) say('Need $10.', '#ffb'); else { P.cash -= 10; INT.rangeT = 30; INT.score = 0; INT.targets = []; INT.tSpawn = 0; say('Range open! Hit the targets for 30 seconds ($4 each).', '#ffd23f'); } }
+    else if (s.id === 'sleep') { P.hp = P.max; save(); dayT += 0.12; say('Game saved. You rest up.', '#d9b8ff'); blip(500, 0.3, 'sine', 0.05, 1.5); }
+    else if (s.id === 'outfit' || s.id === 'fashion') { if (s.id === 'fashion') { if (P.cash < 30) { say('Need $30.', '#ffb'); return; } P.cash -= 30; } P.outfit = (P.outfit + 1) % OUTFITS.length; say('New look!', '#ffd23f'); blip(800, 0.12, 'triangle', 0.05, 1.4); }
+    else if (s.id === 'burger') { if (P.hp >= P.max) say('You are not hungry.'); else if (P.cash < 12) say('Need $12.', '#ffb'); else { P.cash -= 12; P.hp = Math.min(P.max, P.hp + 30); floater(P.x, P.y - 16, '+30 HP', '#ff8aa0'); say('Yum!', '#ffd23f'); blip(600, 0.15, 'sine', 0.05, 1.4); } }
+    else if (s.id === 'claw') { if (P.cash < 5) { say('Need $5.', '#ffb'); return; } P.cash -= 5; const r = Math.random(); if (r < 0.55) say('So close! Nothing this time.', '#ccd'); else if (r < 0.8) { P.cash += 20; say('You won $20!', '#7aff9a'); } else if (r < 0.92) { if (addStack('med')) say('You won a medkit!', '#ff8aa0'); else say('You won a medkit, but your backpack is full.', '#ffb'); } else { if (addStack('armor')) say('You won an armor vest!', '#9ad0ff'); else say('You won a vest, but your backpack is full.', '#ffb'); } blip(900, 0.2, 'triangle', 0.05, 1.5); }
+  }
+  function rangeHit(b) { for (let k = INT.targets.length - 1; k >= 0; k--) { const t = INT.targets[k]; if (Math.hypot(t.x - b.x, t.y - b.y) < 17) { INT.targets.splice(k, 1); INT.score++; P.cash += 4; floater(t.x, t.y - 12, '+$4', '#7aff9a'); blip(900, 0.06, 'triangle', 0.05, 1.3); puff(t.x, t.y, '#fff', 5, 100, 0.3); return true; } } return false; }
+  function interiorUpdate(dt) {
+    INT.t += dt; if (INT.id === 'safe') heat = Math.max(0, heat - dt * 25);
+    for (const n of INT.npcs) { n.anim += dt * 6; if (n.wander) { n.wt -= dt; if (n.wt <= 0) { n.tx = rnd(80, INT.def.w - 80); n.ty = rnd(190, INT.def.h - 90); n.wt = rnd(3, 7); } const dx = n.tx - n.x, dy = n.ty - n.y, d = Math.hypot(dx, dy); if (d > 6) { n.x += dx / d * 38 * dt; n.y += dy / d * 38 * dt; n.a = Math.atan2(dy, dx); const r = pushOut(n.x, n.y, 10); n.x = r.x; n.y = r.y; n.walk = true; } else n.walk = false; } else n.a = Math.atan2(P.y - n.y, P.x - n.x); }
+    if (INT.rangeT > 0) { INT.rangeT -= dt; INT.tSpawn -= dt; const ln = INT.def.lane; if (INT.tSpawn <= 0 && INT.targets.length < 4) { INT.targets.push({ x: ln.x + 30 + Math.random() * (ln.w - 60), y: ln.y + 100 + Math.random() * (ln.h - 130), life: 2.2 }); INT.tSpawn = 0.6; } for (const t of INT.targets) t.life -= dt; INT.targets = INT.targets.filter(t => t.life > 0); if (INT.rangeT <= 0) { INT.targets = []; banner = { t: 'RANGE OVER', sub: INT.score + ' hits   +$' + INT.score * 4, life: 3, good: true }; } }
+  }
+  function drawIntSolid(s) {
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2; const k = s.kind; if (k !== 'fountain' && k !== 'plant') { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(s.x + 4, s.y + 5, s.w, s.h); }
+    if (k === 'counter' || k === 'desk') { ctx.fillStyle = k === 'desk' ? '#6a7a98' : '#9a6a3a'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = k === 'desk' ? '#8a9ab8' : '#b88a56'; ctx.fillRect(s.x + 4, s.y + 4, s.w - 8, s.h - 8); ctx.fillStyle = '#333'; ctx.fillRect(s.x + 20, s.y + 8, 24, 14); ctx.fillStyle = '#9fd8ff'; ctx.fillRect(s.x + 22, s.y + 10, 20, 8); ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); }
+    else if (k === 'rack') { ctx.fillStyle = '#2a2018'; ctx.fillRect(s.x, s.y, s.w, s.h); for (let a = 10; a < s.w - 30; a += 46) { ctx.fillStyle = WEAPONS[1 + Math.floor(a / 46) % 4].col; ctx.fillRect(s.x + a, s.y + 7, 30, 6); ctx.fillStyle = '#111'; ctx.fillRect(s.x + a, s.y + 13, 8, 6); } }
+    else if (k === 'shelf') { ctx.fillStyle = '#4a3828'; ctx.fillRect(s.x, s.y, s.w, s.h); for (let b = 8; b < s.h - 16; b += 26) { ctx.fillStyle = ['#d9534f', '#f0ad4e', '#5bc0de', '#5cb85c'][(b / 26 | 0) % 4]; ctx.fillRect(s.x + 4, s.y + b, s.w - 8, 16); } }
+    else if (k === 'case') { ctx.fillStyle = '#c9e8f4'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(s.x + 4, s.y + 4, s.w - 8, s.h - 8); for (let a = 0; a < 3; a++) { ctx.fillStyle = WEAPONS[1 + (a + (s.x | 0) % 3) % 4].col; ctx.fillRect(s.x + 10 + a * (s.w / 3.3), s.y + 14, 20, 8); } ctx.strokeStyle = '#4a7a8a'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); }
+    else if (k === 'bed') { ctx.fillStyle = '#f2f6f8'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = s.col || '#6ab0e8'; ctx.fillRect(s.x + s.w * 0.3, s.y, s.w * 0.7, s.h); ctx.fillStyle = '#fff'; ctx.fillRect(s.x + 5, s.y + 6, s.w * 0.2, s.h - 12); ctx.strokeStyle = '#556'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); }
+    else if (k === 'sofa') { ctx.fillStyle = '#a04a4a'; ctx.beginPath(); ctx.roundRect(s.x, s.y, s.w, s.h, 10); ctx.fill(); ctx.fillStyle = '#c06a6a'; ctx.beginPath(); ctx.roundRect(s.x + 6, s.y + 12, s.w - 12, s.h - 18, 8); ctx.fill(); }
+    else if (k === 'tv') { ctx.fillStyle = '#111'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = '#4ab0ff'; ctx.fillRect(s.x + 3, s.y + 3, s.w - 6, s.h - 6); }
+    else if (k === 'table') { ctx.fillStyle = '#9a6a3a'; ctx.beginPath(); ctx.roundRect(s.x, s.y, s.w, s.h, 12); ctx.fill(); ctx.fillStyle = '#b88a56'; ctx.beginPath(); ctx.roundRect(s.x + 6, s.y + 6, s.w - 12, s.h - 12, 8); ctx.fill(); }
+    else if (k === 'wardrobe') { ctx.fillStyle = '#6a4a2a'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 2; ctx.strokeRect(s.x + 3, s.y + 3, s.w - 6, s.h - 6); ctx.beginPath(); ctx.moveTo(cx, s.y + 3); ctx.lineTo(cx, s.y + s.h - 3); ctx.stroke(); for (let b = 0; b < 4; b++) { ctx.fillStyle = OUTFITS[b + 1]; ctx.fillRect(s.x + 8, s.y + 10 + b * 24, 14, 10); } }
+    else if (k === 'plant') { ctx.fillStyle = '#7a4a2a'; ctx.beginPath(); ctx.arc(cx, cy, s.w / 2, 0, TAU); ctx.fill(); ctx.fillStyle = '#3aa04a'; for (let q = 0; q < 6; q++) { ctx.beginPath(); ctx.arc(cx + Math.cos(q * 1.05) * s.w * 0.28, cy + Math.sin(q * 1.05) * s.w * 0.28, s.w * 0.28, 0, TAU); ctx.fill(); } }
+    else if (k === 'cell') { ctx.fillStyle = 'rgba(40,44,60,.5)'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#1a1d28'; ctx.lineWidth = 5; ctx.strokeRect(s.x + 2, s.y + 2, s.w - 4, s.h - 4); for (let a = 12; a < s.w; a += 16) { ctx.beginPath(); ctx.moveTo(s.x + a, s.y); ctx.lineTo(s.x + a, s.y + s.h); ctx.lineWidth = 3; ctx.stroke(); } ctx.fillStyle = '#7a7e8a'; ctx.fillRect(s.x + 10, s.y + s.h - 30, 50, 20); }
+    else if (k === 'poster') { ctx.fillStyle = '#e8d8a0'; ctx.fillRect(s.x, s.y, s.w, s.h); label('WANTED', cx, cy + 4, 11, '#6a2a1a'); }
+    else if (k === 'vault') { ctx.fillStyle = '#8a8e98'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = '#c8ccd6'; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, TAU); ctx.fill(); ctx.strokeStyle = '#444'; ctx.lineWidth = 3; ctx.stroke(); }
+    else if (k === 'bench') { ctx.fillStyle = '#8a5a2a'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); }
+    else if (k === 'fountain') { ctx.fillStyle = '#9aa0aa'; ctx.beginPath(); ctx.arc(cx, cy, s.w / 2, 0, TAU); ctx.fill(); ctx.fillStyle = '#58b8f0'; ctx.beginPath(); ctx.arc(cx, cy, s.w / 2 - 8, 0, TAU); ctx.fill(); ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.arc(cx, cy, 7 + Math.sin(time * 5) * 2, 0, TAU); ctx.fill(); }
+    else if (k === 'booth') { ctx.fillStyle = '#e8e0f0'; ctx.fillRect(s.x, s.y, s.w, s.h); for (let a = 0; a < s.w; a += 20) { ctx.fillStyle = (a / 20) % 2 ? '#fff' : s.col; ctx.fillRect(s.x + a, s.y, 20, 30); } ctx.strokeStyle = '#2a1a30'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); label(s.t, cx, s.y + 56, 17, '#3a2a40'); }
+    else { ctx.fillStyle = s.col || '#777'; ctx.fillRect(s.x, s.y, s.w, s.h); }
+  }
+  function drawInterior() {
+    const d = INT.def, sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
+    ctx.fillStyle = '#100b16'; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x + sx, -cam.y + sy);
+    ctx.fillStyle = d.wall; ctx.fillRect(-34, -34, d.w + 68, d.h + 68); ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-34, -34, d.w + 68, 12);
+    for (let a = 0; a < d.w; a += 40) for (let b = 0; b < d.h; b += 40) { ctx.fillStyle = ((a + b) / 40) % 2 ? d.floor[0] : d.floor[1]; ctx.fillRect(a, b, Math.min(40, d.w - a), Math.min(40, d.h - b)); }
+    if (d.lane) { const l = d.lane; ctx.fillStyle = 'rgba(60,90,140,.22)'; ctx.fillRect(l.x, l.y, l.w, l.h); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.strokeRect(l.x, l.y, l.w, l.h); ctx.setLineDash([]); label('SHOOTING RANGE', l.x + l.w / 2, l.y + 22, 14, 'rgba(255,255,255,.7)'); }
+    ctx.fillStyle = '#7a3a2a'; ctx.fillRect(d.door.x - 40, d.door.y - 4, 80, 22); label('EXIT', d.door.x, d.door.y + 12, 12, '#ffd');
+    for (const s of INT.def.spots) { const p = 0.5 + 0.5 * Math.sin(time * 3 + s.x); ctx.globalAlpha = 0.18 + p * 0.15; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.8, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.85; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.7 + p * 0.08), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+    for (const s of INT.solids) drawIntSolid(s);
+    for (const t of INT.targets) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(t.x + 3, t.y + 4, 16, 0, TAU); ctx.fill(); for (let r = 0; r < 3; r++) { ctx.fillStyle = r % 2 ? '#fff' : '#e84a4a'; ctx.beginPath(); ctx.arc(t.x, t.y, 16 - r * 5, 0, TAU); ctx.fill(); } }
+    for (const n of INT.npcs) { drawPerson(n.x, n.y, n.a, { shirt: n.shirt, skin: '#e8c39a', hair: n.hair, hat: n.hat, badge: n.badge, band: n.band, r: 10, walk: n.walk ? n.anim : 0 }); if (n.name && !n.wander) shadowText(n.name, n.x, n.y - 20, 11, '#fff'); }
+    drawPlayerChar(); for (const b of bullets) { ctx.strokeStyle = b.col; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    for (const p of parts) { if (p.star) continue; ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+    for (const f of floats) shadowText(f.t, f.x, f.y - (1.2 - f.life) * 30, 15, f.c);
+    ctx.restore();
+    if (INT.rangeT > 0) { rrect(W / 2 - 110, 70, 220, 44, 10, 'rgba(12,8,24,.8)', '#ffd23f', 2); label('RANGE  ' + Math.ceil(INT.rangeT) + 's   hits: ' + INT.score, W / 2, 98, 18, '#fff'); }
+  }
+  function drawBank() {
+    ctx.fillStyle = 'rgba(8,6,20,.94)'; ctx.fillRect(0, 0, W, H); label('NEON BANK', W / 2, 80, 44, '#e6d9a0'); label('Money in the bank is safe if you get busted.', W / 2, 112, 16, '#cdd');
+    label('Wallet: $' + P.cash, W / 2 - 160, 190, 28, '#7aff9a'); label('Bank: $' + P.bank, W / 2 + 160, 190, 28, '#ffd23f');
+    button('DEPOSIT $100', W / 2 - 330, 230, 300, 56, () => { const a = Math.min(100, P.cash); if (a <= 0) shopMsg = 'No cash to deposit.'; else { P.cash -= a; P.bank += a; shopMsg = 'Deposited $' + a; blip(700, 0.1, 'triangle', 0.05, 1.3); } }, '#7aff9a');
+    button('DEPOSIT ALL', W / 2 - 330, 300, 300, 56, () => { if (P.cash <= 0) shopMsg = 'No cash to deposit.'; else { shopMsg = 'Deposited $' + P.cash; P.bank += P.cash; P.cash = 0; blip(700, 0.1, 'triangle', 0.05, 1.3); } }, '#7aff9a');
+    button('WITHDRAW $100', W / 2 + 30, 230, 300, 56, () => { const a = Math.min(100, P.bank); if (a <= 0) shopMsg = 'Nothing in the bank.'; else { P.bank -= a; P.cash += a; shopMsg = 'Withdrew $' + a; blip(600, 0.1, 'triangle', 0.05, 1.3); } }, '#ffd23f');
+    button('WITHDRAW ALL', W / 2 + 30, 300, 300, 56, () => { if (P.bank <= 0) shopMsg = 'Nothing in the bank.'; else { shopMsg = 'Withdrew $' + P.bank; P.cash += P.bank; P.bank = 0; blip(600, 0.1, 'triangle', 0.05, 1.3); } }, '#ffd23f');
+    label(shopMsg, W / 2, 410, 20, '#ffd23f'); button('DONE', W / 2 - 90, 450, 180, 48, () => { state = S.PLAY; }, '#ff8a5a');
   }
 
   // ------------------------------------------------------------------ drawing helpers
@@ -572,6 +670,9 @@
     if (o.band) { ctx.fillStyle = o.band; ctx.fillRect(-1.5, -5.4, 3, 10.8); }
     ctx.restore();
   }
+  function drawPlayerChar() {
+    if (P.veh) return; const down = busted > 0; drawPerson(P.x, P.y, P.a, { shirt: OUTFITS[P.outfit], skin: '#e8c39a', hat: '#222', r: P.r, gun: down || P.w === 0 ? undefined : P.w - 1, walk: Math.hypot(P.vx, P.vy) > 20 ? P.anim : 0, lying: down }); if (P.flash > 0 && !down) { const md = P.w === 4 ? 38 : P.w === 3 ? 34 : 24; ctx.fillStyle = 'rgba(255,230,140,.9)'; ctx.beginPath(); ctx.arc(P.x + Math.cos(P.a) * md, P.y + Math.sin(P.a) * md, 6, 0, TAU); ctx.fill(); } if (P.punchT > 0 && !down) { const e = Math.sin((1 - P.punchT / 0.16) * Math.PI) * 14; ctx.fillStyle = '#e8c39a'; ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(P.x + Math.cos(P.a) * (10 + e), P.y + Math.sin(P.a) * (10 + e), 5.5, 0, TAU); ctx.fill(); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(P.x, P.y, 24 + e, P.a - 0.5, P.a + 0.5); ctx.stroke(); } if (P.invul > 0 && Math.floor(time * 10) % 2) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(P.x, P.y, 16, 0, TAU); ctx.stroke(); } 
+  }
   function drawEntities(x0, y0, x1, y1) {
     const vis = e => e.x > x0 - 80 && e.x < x1 + 80 && e.y > y0 - 80 && e.y < y1 + 80;
     for (const it of items) if (vis(it)) { const bob = Math.sin(time * 4 + it.x) * 2; ctx.save(); ctx.translate(it.x, it.y + bob);
@@ -584,7 +685,7 @@
     if (P.veh) drawCarShape(P.veh.x, P.veh.y, P.veh.a, P.veh.len, P.veh.wid, P.veh.col, P.veh.m, false, P.veh);
     for (const p of peds) if (vis(p)) drawPerson(p.x, p.y, p.a, { shirt: p.shirt, skin: p.skin, hair: p.hair, r: 9, walk: p.fear > 0 ? p.anim * 1.4 : p.anim * 0.6, lying: p.ko > 0 });
     for (const f of foes) if (vis(f)) { const d = f.fac === 'cop'; drawPerson(f.x, f.y, f.a, { shirt: d ? (f.kind === 'swat' ? '#2a2f3a' : '#2f5fb0') : (f.kind === 'boss' ? '#7a2bd9' : f.kind === 'brute' ? '#a8372a' : '#d9702e'), skin: '#e0b48a', hat: d ? (f.kind === 'swat' ? '#1a1d24' : '#1f3f8a') : null, badge: d && f.kind === 'cop', band: !d ? (f.kind === 'boss' ? '#ffd23f' : '#222') : null, r: f.r, gun: f.down ? undefined : (f.kind === 'brute' || f.kind === 'swat' ? 2 : f.kind === 'boss' ? 2 : 0), walk: f.anim * 0.5, lying: f.down }); if (f.kind === 'boss' && !f.down) { ctx.fillStyle = '#ffd23f'; starPath(f.x, f.y - 26, 7); ctx.fill(); } if (f.hp < f.max && !f.down) { rrect(f.x - 14, f.y - f.r - 10, 28, 4, 2, 'rgba(0,0,0,.6)'); rrect(f.x - 14, f.y - f.r - 10, 28 * clamp(f.hp / f.max, 0, 1), 4, 2, f.fac === 'cop' ? '#6ac0ff' : '#ff6a5a'); } }
-    if (!P.veh && busted <= 0 || (!P.veh && busted > 0)) { const down = busted > 0; drawPerson(P.x, P.y, P.a, { shirt: '#ff7a2a', skin: '#e8c39a', hat: '#222', r: P.r, gun: down || P.w === 0 ? undefined : P.w - 1, walk: Math.hypot(P.vx, P.vy) > 20 ? P.anim : 0, lying: down }); if (P.flash > 0 && !down) { const md = P.w === 4 ? 38 : P.w === 3 ? 34 : 24; ctx.fillStyle = 'rgba(255,230,140,.9)'; ctx.beginPath(); ctx.arc(P.x + Math.cos(P.a) * md, P.y + Math.sin(P.a) * md, 6, 0, TAU); ctx.fill(); } if (P.punchT > 0 && !down) { const e = Math.sin((1 - P.punchT / 0.16) * Math.PI) * 14; ctx.fillStyle = '#e8c39a'; ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(P.x + Math.cos(P.a) * (10 + e), P.y + Math.sin(P.a) * (10 + e), 5.5, 0, TAU); ctx.fill(); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(P.x, P.y, 24 + e, P.a - 0.5, P.a + 0.5); ctx.stroke(); } if (P.invul > 0 && Math.floor(time * 10) % 2) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(P.x, P.y, 16, 0, TAU); ctx.stroke(); } }
+    drawPlayerChar();
     for (const b of bullets) { ctx.strokeStyle = b.col; ctx.lineWidth = b.pel > 1 ? 2.5 : 3.5; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.globalAlpha = 1; }
     for (const p of parts) { if (p.star) { if (!p.host) continue; const a = p.a + time * 5; ctx.fillStyle = '#ffe14a'; starPath(p.host.x + Math.cos(a) * 12, p.host.y - 12 + Math.sin(a) * 4, 4.5); ctx.fill(); continue; } ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
   }
@@ -633,12 +734,12 @@
     label('$ ' + P.cash, 20, 80, 20, '#7aff9a', 'left');
     // wanted stars
     const st = stars(), blink = lostT > 1.5 && Math.floor(time * 4) % 2; for (let k = 0; k < 5; k++) { starPath(30 + k * 28, 108, 12); if (k < st) { ctx.fillStyle = blink ? '#ffffff' : '#ffd23f'; ctx.fill(); ctx.strokeStyle = '#6a4a00'; ctx.lineWidth = 2; ctx.stroke(); } else { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill(); ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 2; ctx.stroke(); } }
-    if (st > 0 && lostT > 7) { label('Cooling off...', 20, 134, 12, '#cfe', 'left'); }
+    if (st > 0 && lostT > 5) { label('Cooling off...', 20, 134, 12, '#cfe', 'left'); }
     // weapon
     const w = WEAPONS[P.w], ws = P.wp[P.w]; rrect(W - 238, H - 76, 228, 66, 12, 'rgba(12,8,24,.7)', '#ffffff30', 2); ctx.save(); ctx.translate(W - 205, H - 43); if (P.w === 0) { ctx.fillStyle = '#e8c39a'; ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); ctx.fill(); ctx.stroke(); } else { ctx.scale(1.6, 1.6); drawWeaponShape(P.w - 1); } ctx.restore(); label(w.n, W - 150, H - 48, 17, '#fff', 'left'); label(P.w === 0 ? 'punch (no ammo)' : ws.ammo + ' rounds', W - 150, H - 26, 14, ws.ammo <= 0 && P.w ? '#ff7a7a' : '#ffd23f', 'left');
     drawBag();
     // objective
-    const o = curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(Math.round(Math.hypot(dx, dy) / 10) + ' m', W / 2, 70, 11, '#aab'); } }
+    const o = INT ? null : curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(Math.round(Math.hypot(dx, dy) / 10) + ' m', W / 2, 70, 11, '#aab'); } }
     if (o && o.say) { rrect(60, H - 186, W - 120 - 240, 62, 12, 'rgba(12,8,24,.85)', '#ffd23f', 2); ctx.font = '16px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; wrap(o.text, 80, H - 158, W - 160 - 240, 20); }
     // objective arrow at the screen edge
     if (o && !o.none && !o.say) { const sx = (o.x - cam.x) * cam.z + W / 2, sy = (o.y - cam.y) * cam.z + H / 2; if (sx < 20 || sx > W - 20 || sy < 80 || sy > H - 20) { const a = Math.atan2(sy - H / 2, sx - W / 2), ex = clamp(W / 2 + Math.cos(a) * 1000, 40, W - 40), ey = clamp(H / 2 + Math.sin(a) * 1000, 100, H - 40), t = Math.min((ex - W / 2) / (Math.cos(a) || 1e-6), (ey - H / 2) / (Math.sin(a) || 1e-6)); const px = W / 2 + Math.cos(a) * Math.abs(t), py = H / 2 + Math.sin(a) * Math.abs(t); ctx.save(); ctx.translate(clamp(px, 40, W - 40), clamp(py, 100, H - 40)); ctx.rotate(a); ctx.fillStyle = o.enemy ? '#ff5a5a' : '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } }
@@ -646,7 +747,7 @@
     let my = H - 200 - (o && o.say ? 36 : 0); for (const m of msgs) { ctx.globalAlpha = clamp(m.life, 0, 1); shadowText(m.t, 280 + 0, my - 0, 15, m.c, 'left'); my += 20; ctx.globalAlpha = 1; }
     const hint = promptText(); if (hint && busted <= 0) { rrect(W / 2 - 150, H - 108, 300, 34, 10, 'rgba(12,8,24,.8)', '#ffd23f', 2); label(hint, W / 2, H - 85, 15, '#fff'); }
     if (P.veh) { const c = P.veh; label(Math.round(Math.abs(c.v) * 0.42) + ' km/h', 20, H - 46, 22, '#fff', 'left'); rrect(20, H - 36, 120, 9, 4, '#222'); rrect(20, H - 36, 120 * clamp(c.hp / c.max, 0, 1), 9, 4, c.hp < c.max * 0.35 ? '#ff4a4a' : '#7aff9a'); }
-    drawMini();
+    if (!INT) drawMini(); else label(INT.def.name, W / 2, 34, 20, '#ffd23f');
     if (banner) { const t = banner.life, a = clamp(Math.min(t, banner.start ? 1 : 1), 0, 1); ctx.globalAlpha = Math.min(1, t * 1.5); shadowText(banner.t, W / 2, H * 0.34, banner.good ? 54 : 46, banner.good ? '#ffd23f' : banner.bad ? '#ff5a5a' : '#fff'); if (banner.sub) shadowText(banner.sub, W / 2, H * 0.34 + 36, 20, '#fff'); ctx.globalAlpha = 1; }
     if (busted > 0) { ctx.fillStyle = 'rgba(0,0,0,' + clamp((3.2 - busted) * 0.4, 0, 0.55) + ')'; ctx.fillRect(0, 0, W, H); if (busted < 2.9) shadowText(P.cause, W / 2, H / 2, 72, P.cause === 'BUSTED!' ? '#6ab0ff' : '#ff7a5a'); }
     if (P.flash2 > 0) { ctx.fillStyle = 'rgba(255,0,0,' + P.flash2 * 1.6 + ')'; ctx.fillRect(0, 0, W, H); }
@@ -666,8 +767,9 @@
   }
   function wrap(t, x, y, mw, lh) { const words = t.split(' '); let line = ''; for (const w of words) { const test = line + w + ' '; if (ctx.measureText(test).width > mw && line) { ctx.fillText(line, x, y); line = w + ' '; y += lh; } else line = test; } ctx.fillText(line, x, y); }
   function promptText() {
-    if (P.veh) { return P.veh.dead > 0 ? '' : ''; }
-    const z = nearZone(); if (z) { const act = { gun: 'Shop', hospital: 'Heal ($50)', safe: 'Save & rest', garage: 'Drive a car in here!' }[z.id]; if (act) return (touch.on ? 'USE' : 'E') + ': ' + act; }
+    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(); return sp ? K + ': ' + sp.label : ''; }
+    if (P.veh) return '';
+    const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'garage') return 'Drive a car in here!'; }
     const c = nearestCar(58); if (c && !c.dead) return (touch.on ? 'USE' : 'E') + ': Get in car'; return '';
   }
   function drawTouch() {
@@ -719,25 +821,27 @@
   function update(dt, menu) {
     time += dt; dayT = (dayT + dt / 320) % 1; flowT -= dt;
     if (!menu) { if (busted > 0) { busted -= dt; if (busted <= 0) respawnPlayer(); } readInput(); playerUpdate(dt); }
+    if (INT) { interiorUpdate(dt); updateBullets(dt); } else {
     if (flowT <= 0) { computeFlow(); flowT = 0.5; }
     for (const c of cars) { if (c === P.veh) continue; if (c.kind === 'traffic') trafficAI(c, dt); else if (c.kind === 'cop' && !c.dead) copAI(c, dt); else stepCar(c, 0, 0, true, dt); }
-    collideCars(); carHits(dt); updatePeds(dt); updateFoes2(dt); updateBullets(dt); updateItems(dt); manage(dt); if (!menu) tickMission(dt);
+    collideCars(); carHits(dt); updatePeds(dt); updateFoes2(dt); updateBullets(dt); updateItems(dt); manage(dt); if (!menu) tickMission(dt); }
     inp.act = false;
     for (const p of parts) { p.life -= dt; if (!p.star) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.05, dt); p.vy *= Math.pow(0.05, dt); } } parts = parts.filter(p => p.life > 0 && (!p.star || (p.host && (p.host.ko > 0 || p.host.down)))); if (parts.length > 400) parts.splice(0, parts.length - 400);
     for (const f of floats) f.life -= dt; floats = floats.filter(f => f.life > 0); for (const m of msgs) m.life -= dt; msgs = msgs.filter(m => m.life > 0); if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
     shake = Math.max(0, shake - dt * 28);
     if (menu) { P.x = cam.x; P.y = cam.y; }
+    else if (INT) { const d = INT.def, hw = W / 2 / cam.z, hh = H / 2 / cam.z; cam.z = 1.4; cam.x = d.w < hw * 2 ? d.w / 2 : clamp(P.x, hw, d.w - hw); cam.y = d.h < hh * 2 ? d.h / 2 : clamp(P.y, hh, d.h - hh); }
     else { const lead = P.veh ? Math.abs(P.veh.v) * 0.3 : 0, tx = P.x + Math.cos(P.a) * (P.veh ? lead : 0), ty = P.y + Math.sin(P.a) * (P.veh ? lead : 0), tz = P.veh ? 1.2 - Math.min(0.3, Math.abs(P.veh.v) / 330 * 0.3) : 1.4; cam.x += (tx - cam.x) * Math.min(1, dt * 5); cam.y += (ty - cam.y) * Math.min(1, dt * 5); cam.z += (tz - cam.z) * Math.min(1, dt * 2); }
   }
   function startGame(fresh) {
     freshPlayer(); M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0 }; dayT = 0.3; if (!fresh) loadSave();
-    cars = []; peds = []; foes = []; bullets = []; items = []; parts = []; floats = []; msgs = []; banner = null; busted = 0; garageT = 0;
+    cars = []; peds = []; foes = []; bullets = []; items = []; parts = []; floats = []; msgs = []; banner = null; busted = 0; garageT = 0; INT = null;
     P.x = 4.55 * B; P.y = 5 * B + 24; P.a = 0; P.vx = P.vy = 0; P.kills = fresh ? 0 : P.kills; cam.x = P.x; cam.y = P.y; cam.z = 1.4; state = S.PLAY;
     for (let k = 0; k < 40; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); if (fresh) say('You only have your fists (left click to punch). Walk to the yellow MISSION marker.', '#ffd23f');
   }
   function draw() {
     buttons = [];
-    if (state === S.MENU) drawMenu(); else { drawScene(); drawHUD(); drawTouch(); if (state === S.SHOP) drawShop(); else if (state === S.PAUSE) drawPause(); }
+    if (state === S.MENU) drawMenu(); else { if (INT) drawInterior(); else drawScene(); drawHUD(); drawTouch(); if (state === S.SHOP) drawShop(); else if (state === S.BANK) drawBank(); else if (state === S.PAUSE) drawPause(); }
   }
   let last = performance.now(), menuT = 0;
   function frame(now) {
@@ -759,7 +863,7 @@
     if (state === S.MENU && (ev.code === 'Enter')) startGame(false);
     else if (state === S.PLAY) { if (ev.code === 'KeyE') inp.act = true; else if (ev.code === 'KeyQ') P.swap = 1; else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') inp.pick = +ev.code.slice(5) - 1; else if (ev.code === 'Digit0') inp.pick = 99; else if (ev.code === 'KeyP' || ev.code === 'Escape') { state = S.PAUSE; engine(false, 0); } }
     else if (state === S.PAUSE && (ev.code === 'KeyP' || ev.code === 'Escape')) state = S.PLAY;
-    else if (state === S.SHOP && (ev.code === 'Escape' || ev.code === 'KeyE')) state = S.PLAY;
+    else if ((state === S.SHOP || state === S.BANK) && (ev.code === 'Escape' || ev.code === 'KeyE')) state = S.PLAY;
   });
   window.addEventListener('keyup', ev => keys.delete(ev.code));
   window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === S.PLAY) { state = S.PAUSE; engine(false, 0); } });
@@ -791,5 +895,5 @@
   // ------------------------------------------------------------------ boot
   buildWorld(); buildMissions(); freshPlayer(); P.x = cam.x = 700; P.y = cam.y = 5 * B;
   requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.__w = { P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, N, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
+  if (location.hash === '#debug') window.__w = { INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, N, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
 })();
