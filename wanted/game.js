@@ -24,31 +24,65 @@
   }
 
   // ------------------------------------------------------------------ the city: 10 x 10 blocks, roads on the grid lines
-  const N = 10, B = 320, R = 88, WORLD = N * B, INS = 20, LANE = 22;
-  const SPECIAL = { '4,4': 'police', '6,2': 'hospital', '2,5': 'gun', '7,6': 'safe', '3,2': 'garage', '5,7': 'bank', '8,3': 'mall', '1,7': 'dock' };
-  const WATER = new Set(['0,7', '0,8', '0,9', '1,8', '1,9', '2,9']);
+  const B = 320, R = 88, INS = 20, LANE = 22;
+  let NX = 10, NY = 10, WORLD = 3200, WORLDY = 3200, HWY = false, DIST = null;   // the district you are in (each district is its own grid of blocks)
+  // Four districts, far apart: you reach them by Metro (fast, $25) or by driving a long highway. Each district is its own grid of blocks.
+  const HW = { hw1: { a: 'downtown', b: 'grove' }, hw2: { a: 'downtown', b: 'harbor' }, hw3: { a: 'downtown', b: 'heights' } };
+  const harborWater = []; for (let i = 0; i < 8; i++) for (let j = 6; j < 8; j++) harborWater.push(i + ',' + j);
+  const DISTS = {
+    downtown: { name: 'Downtown Neon Bay', N: 10, seed: 7, mix: [['bld', 0.6], ['park', 0.12], ['plaza', 0.11], ['lot', 0.17]], tags: 0.35, atms: 0.14,
+      special: { '4,4': 'police', '6,2': 'hospital', '2,5': 'gun', '7,6': 'safe', '3,2': 'garage', '5,7': 'bank', '8,3': 'mall', '4,6': 'station' }, water: ['0,7', '0,8', '0,9', '1,8', '1,9', '2,9'],
+      ramps: [{ hw: 'hw1', x: 3200 - 70, y: 4 * B, dx: -1, dy: 0 }, { hw: 'hw2', x: 6 * B, y: 3200 - 70, dx: 0, dy: -1 }, { hw: 'hw3', x: 7 * B, y: 70, dx: 0, dy: 1 }] },
+    grove: { name: 'Maple Grove', N: 8, seed: 21, mix: [['house', 0.66], ['park', 0.14], ['plaza', 0.06], ['lot', 0.06], ['bld', 0.08]], tags: 0.5, atms: 0,
+      special: { '3,3': 'station' }, ramps: [{ hw: 'hw1', x: 70, y: 4 * B, dx: 1, dy: 0 }] },
+    harbor: { name: 'Port Rusty', N: 8, seed: 33, mix: [['ware', 0.42], ['dock', 0.2], ['lot', 0.18], ['bld', 0.2]], tags: 0.4, atms: 0.05,
+      special: { '3,2': 'station', '5,3': 'fence', '1,3': 'chop', '4,5': 'dock' }, water: harborWater, ramps: [{ hw: 'hw2', x: 4 * B, y: 70, dx: 0, dy: 1 }] },
+    heights: { name: 'Hillcrest Heights', N: 8, seed: 45, mix: [['estate', 0.62], ['park', 0.22], ['plaza', 0.08], ['bld', 0.08]], tags: 0, atms: 0,
+      special: { '3,3': 'station', '4,4': 'manor' }, ramps: [{ hw: 'hw3', x: 4 * B, y: 8 * B - 70, dx: 0, dy: -1 }] },
+    hw1: { name: 'Highway to Maple Grove', hwy: true, NX: 24, NY: 2, seed: 101 }, hw2: { name: 'Highway to Port Rusty', hwy: true, NX: 24, NY: 2, seed: 102 }, hw3: { name: 'Highway to Hillcrest Heights', hwy: true, NX: 24, NY: 2, seed: 103 }
+  };
+  const WORLDS = {}; let trans = null, rampCd = 0, clock = 0;
+  function pickMix(mix, r) { let a = 0; for (const [t, p] of mix) { a += p; if (r < a) return t; } return mix[0][0]; }
   const BCOL = ['#d98c6b', '#7aa6c2', '#c9b26a', '#9a86c9', '#6bb59a', '#d26a7a', '#8fa0b5', '#e0a95a', '#b5c26a', '#c97ab0'];
-  const cells = [], zones = [];
+  let cells = [], zones = [], jobs = [];
   let worldSeed = 7;
-  function cellRect(i, j) { const x0 = i * B + (i > 0 ? R / 2 : 0), x1 = (i + 1) * B - (i < N - 1 ? R / 2 : 0), y0 = j * B + (j > 0 ? R / 2 : 0), y1 = (j + 1) * B - (j < N - 1 ? R / 2 : 0); return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; }
+  function cellRect(i, j) { const x0 = i * B + (i > 0 && !HWY ? R / 2 : 0), x1 = (i + 1) * B - (i < NX - 1 && !HWY ? R / 2 : 0), y0 = j * B + (j > 0 ? R / 2 : 0), y1 = (j + 1) * B - (j < NY - 1 ? R / 2 : 0); return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; }
   const node = (i, j) => ({ x: i * B, y: j * B });
-  function buildWorld() {
-    const rng = mulberry(worldSeed), rr = (a, b) => a + rng() * (b - a); cells.length = 0; zones.length = 0;
-    for (let i = 0; i < N; i++) { cells[i] = []; for (let j = 0; j < N; j++) {
+  const walkable = t => t !== 'water' && t !== 'wild';
+  function buildWorld(id) {
+    const cfg = DISTS[id]; NX = cfg.NX || cfg.N; NY = cfg.NY || cfg.N; HWY = !!cfg.hwy; WORLD = NX * B; WORLDY = NY * B;
+    const SPECIAL = cfg.special || {}, WATER = new Set(cfg.water || []);
+    const rng = mulberry(cfg.seed), rr = (a, b) => a + rng() * (b - a); cells = []; zones = []; jobs = [];
+    for (let i = 0; i < NX; i++) { cells[i] = []; for (let j = 0; j < NY; j++) {
       const key = i + ',' + j, r = cellRect(i, j), c = { i, j, x: r.x, y: r.y, w: r.w, h: r.h, solids: [], deco: [], type: 'bld', special: null };
       const roll = rng();
       if (WATER.has(key)) c.type = 'water'; else if (SPECIAL[key]) { c.special = SPECIAL[key]; c.type = c.special === 'bank' ? 'arena' : c.special === 'mall' ? 'plaza' : c.special === 'dock' ? 'dock' : 'bld'; }
-      else c.type = roll < 0.6 ? 'bld' : roll < 0.72 ? 'park' : roll < 0.83 ? 'plaza' : 'lot';
+      else c.type = HWY ? 'wild' : pickMix(cfg.mix, roll);
       const ix = c.x + INS, iy = c.y + INS, iw = c.w - INS * 2, ih = c.h - INS * 2, cx = c.x + c.w / 2, cy = c.y + c.h / 2;
       const addB = (x, y, w, h, col, lv, extra) => { const s = Object.assign({ x, y, w, h, kind: 'bld', col, lv, sd: rng() }, extra || {}); c.solids.push(s); return s; };
       if (c.type === 'water') c.solids.push({ x: c.x, y: c.y, w: c.w, h: c.h, kind: 'water' });
       else if (c.type === 'bld') {
-        if (c.special) { addB(ix, iy, iw, ih, { police: '#4a6fa5', hospital: '#e8eef2', gun: '#d9863a', safe: '#8a5fb5', garage: '#3fa58a' }[c.special], 2, { big: true, sign: c.special }); }
+        if (c.special) { addB(ix, iy, iw, ih, { police: '#4a6fa5', hospital: '#e8eef2', gun: '#d9863a', safe: '#8a5fb5', garage: '#3fa58a', station: '#4a8fa8', fence: '#8a7a5a', manor: '#e0d2b4', chop: '#b5583a' }[c.special], 2, { big: true, sign: c.special }); }
         else { const lay = Math.floor(rng() * 4), g = 10, col = () => BCOL[Math.floor(rng() * BCOL.length)];
           if (lay === 0) addB(ix, iy, iw, ih, col(), 1 + Math.floor(rng() * 3));
           else if (lay === 1) { const w1 = Math.floor(iw * rr(0.4, 0.6)); addB(ix, iy, w1 - g / 2, ih, col(), 1 + Math.floor(rng() * 3)); addB(ix + w1 + g / 2, iy, iw - w1 - g / 2, ih, col(), 1 + Math.floor(rng() * 3)); }
           else if (lay === 2) { const h1 = Math.floor(ih * rr(0.4, 0.6)); addB(ix, iy, iw, h1 - g / 2, col(), 1 + Math.floor(rng() * 3)); addB(ix, iy + h1 + g / 2, iw, ih - h1 - g / 2, col(), 1 + Math.floor(rng() * 3)); }
           else { const hw = (iw - g) / 2, hh = (ih - g) / 2; for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) addB(ix + ox * (hw + g), iy + oy * (hh + g), hw, hh, col(), 1 + Math.floor(rng() * 3)); } }
+      } else if (c.type === 'house') {
+        const hw = iw / 2 - 14, hh = ih / 2 - 40;
+        for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { if (rng() < 0.12) continue; const x = ix + ox * (iw / 2) + 8, y = iy + oy * (ih / 2) + 8; addB(x, y, hw, hh, BCOL[Math.floor(rng() * BCOL.length)], 1, { house: true }); jobs.push({ type: 'burgle', x: x + hw / 2, y: y + hh + 14, until: 0, rich: false }); }
+        for (let k = 0; k < 5; k++) { const tx = ix + 12 + rng() * (iw - 24), ty = iy + 12 + rng() * (ih - 24); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 14 + rng() * 8 }); }
+      } else if (c.type === 'estate') {
+        const mh = Math.floor(ih * 0.42); addB(ix + 10, iy + 8, iw - 20, mh, '#e8dcc4', 3, { house: true }); jobs.push({ type: 'burgle', x: ix + iw / 2, y: iy + 8 + mh + 14, until: 0, rich: true });
+        c.solids.push({ x: cx - 40, y: iy + ih * 0.64, w: 80, h: 50, kind: 'pond' });
+        for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) c.solids.push({ x: ix + 6 + ox * (iw - 36), y: iy + ih * 0.5 + oy * (ih * 0.36), w: 24, h: 24, kind: 'planter' });
+        for (let k = 0; k < 4; k++) { const tx = ix + 14 + rng() * (iw - 28), ty = iy + 14 + rng() * (ih - 28); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 14 + rng() * 8 }); }
+      } else if (c.type === 'ware') {
+        const wc = ['#8a8f98', '#a3814a', '#7a8a9a', '#b0a090'], two = rng() < 0.4;
+        if (!two) addB(ix, iy, iw, Math.floor(ih * 0.7), wc[Math.floor(rng() * 4)], 2, {}); else { addB(ix, iy, Math.floor(iw * 0.48), Math.floor(ih * 0.75), wc[Math.floor(rng() * 4)], 2, {}); addB(ix + Math.floor(iw * 0.52), iy, Math.floor(iw * 0.48), Math.floor(ih * 0.75), wc[Math.floor(rng() * 4)], 2, {}); }
+        for (let k = 0; k < 4; k++) { const w = 24 + Math.floor(rng() * 12); c.solids.push({ x: ix + 10 + rng() * (iw - 50), y: iy + ih * 0.8 + rng() * (ih * 0.1), w, h: w, kind: 'crate' }); }
+      } else if (c.type === 'wild') {
+        const n = 3 + Math.floor(rng() * 4); for (let k = 0; k < n; k++) { const tx = c.x + 24 + rng() * (c.w - 48), ty = c.y + 24 + rng() * (c.h - 48); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 16 + rng() * 12 }); }
       } else if (c.type === 'park') {
         const n = 7 + Math.floor(rng() * 4); for (let k = 0; k < n; k++) { const tx = ix + 14 + rng() * (iw - 28), ty = iy + 14 + rng() * (ih - 28); if (Math.abs(tx - cx) < 22 || Math.abs(ty - cy) < 22) continue; c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 22 + rng() * 10 }); }
         if (rng() < 0.5) c.solids.push({ x: cx - 40, y: cy - 30, w: 80, h: 60, kind: 'pond' });
@@ -66,14 +100,19 @@
       }
       // overlapping crates / trees (placed at random) get culled so nothing is drawn on top of a building
       c.solids = c.solids.filter((s, k) => k === 0 || s.kind === 'bld' || s.kind === 'water' || !c.solids.some((o, m) => m < k && (o.kind === 'bld' || o.kind === 'pond' || o.kind === 'fountain') && s.x < o.x + o.w + 6 && s.x + s.w > o.x - 6 && s.y < o.y + o.h + 6 && s.y + s.h > o.y - 6));
+      if (!HWY && (c.type === 'bld' || c.type === 'ware') && !c.special) for (const s of c.solids) if (s.kind === 'bld' && Math.abs(s.y + s.h - (iy + ih)) < 1.5) { const q = rng(); if (q < (cfg.atms || 0)) jobs.push({ type: 'atm', x: s.x + Math.min(24, s.w / 3), y: s.y + s.h + 13, until: 0 }); else if (q < (cfg.atms || 0) + (cfg.tags || 0)) jobs.push({ type: 'tag', x: s.x + s.w * (0.3 + rng() * 0.4), y: s.y + s.h + 13, until: 0, col: Math.floor(rng() * 5) }); }
       cells[i][j] = c;
-      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, x: zx, y: zy, r: 42, name: { police: 'Police HQ', hospital: 'Neon General', gun: 'BANG & CO', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks' }[c.special], col: { police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff' }[c.special] }); }
+      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, x: zx, y: zy, r: c.special === 'chop' ? 54 : 42, name: { police: 'Police HQ', hospital: 'Neon General', gun: 'BANG & CO', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks', station: 'Metro Station', fence: "Rusty's Pawn", chop: 'Chop Shop', manor: 'Hillcrest Manor' }[c.special], col: { police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff', station: '#6fd0ff', fence: '#c9a46a', chop: '#ff7a4a', manor: '#f0e0b0' }[c.special] }); }
     } }
+    for (const rp of cfg.ramps || []) { const h = HW[rp.hw], other = id === h.a ? h.b : h.a; zones.push({ id: 'ramp', hw: rp.hw, x: rp.x, y: rp.y, dx: rp.dx, dy: rp.dy, r: 66, name: 'Highway to ' + DISTS[other].name, col: '#ffd23f' }); }
+    jobs = jobs.filter(j => !pointSolid(j.x, j.y) && !pointSolid(j.x, j.y - 5));
+    return { id, name: cfg.name, NX, NY, hwy: HWY, cells, zones, jobs };
   }
+  function useDistrict(id) { DIST = WORLDS[id]; NX = DIST.NX; NY = DIST.NY; HWY = DIST.hwy; WORLD = NX * B; WORLDY = NY * B; cells = DIST.cells; zones = DIST.zones; jobs = DIST.jobs; }
   const zoneBy = id => zones.find(z => z.id === id);
   // collision: circle against the solid rectangles of nearby blocks
   let INT = null;   // the building you are inside (null = out in the city)
-  function solidsNear(x, y) { if (INT) return INT.solids; const ci = clamp(Math.floor(x / B), 0, N - 1), cj = clamp(Math.floor(y / B), 0, N - 1), out = []; for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const c = cells[i] && cells[i][j]; if (c) for (const s of c.solids) out.push(s); } return out; }
+  function solidsNear(x, y) { if (INT) return INT.solids; const ci = clamp(Math.floor(x / B), 0, NX - 1), cj = clamp(Math.floor(y / B), 0, NY - 1), out = []; for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const c = cells[i] && cells[i][j]; if (c) for (const s of c.solids) out.push(s); } return out; }
   function pushOut(x, y, r) {
     let hit = false, nx = 0, ny = 0;
     for (const s of solidsNear(x, y)) {
@@ -82,7 +121,7 @@
       if (d2 < 1e-6) { const l = x - s.x, rt = s.x + s.w - x, t = y - s.y, bt = s.y + s.h - y, m = Math.min(l, rt, t, bt); if (m === l) { x = s.x - r; nx -= 1; } else if (m === rt) { x = s.x + s.w + r; nx += 1; } else if (m === t) { y = s.y - r; ny -= 1; } else { y = s.y + s.h + r; ny += 1; } }
       else { const d = Math.sqrt(d2); x = px + dx / d * r; y = py + dy / d * r; nx += dx / d; ny += dy / d; }
     }
-    const bw = INT ? INT.def.w : WORLD, bh = INT ? INT.def.h : WORLD;
+    const bw = INT ? INT.def.w : WORLD, bh = INT ? INT.def.h : WORLDY;
     if (x < r) { x = r; hit = true; nx += 1; } if (y < r) { y = r; hit = true; ny += 1; } if (x > bw - r) { x = bw - r; hit = true; nx -= 1; } if (y > bh - r) { y = bh - r; hit = true; ny -= 1; }
     return { x, y, hit, nx, ny };
   }
@@ -90,7 +129,7 @@
   function los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 14); for (let k = 1; k < n; k++) { const t = k / n, s = pointSolid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); if (s && s.kind !== 'tree' && s.kind !== 'pond' && s.kind !== 'water') return false; } return true; }
 
   // ------------------------------------------------------------------ state
-  const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4 };
+  const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4, TRAIN: 5 };
   let state = S.MENU, time = 0, dayT = 0.3, shake = 0, buttons = [];
   let cars = [], peds = [], foes = [], bullets = [], items = [], parts = [], floats = [];
   let heat = 0, lostT = 0, sirenT = 0, copCd = 0, flow = null, flowT = 0, banner = null, busted = 0, paused = false, msgs = [], garageT = 0, shopMsg = '';
@@ -111,6 +150,7 @@
   function useSlot(i) {
     const s = P.bag[i]; if (!s) return;
     if (s.t === 'gun') { P.w = s.w; blip(700, 0.04, 'triangle', 0.03, 1.2); return; }
+    if (s.t === 'loot') { say('Stolen loot. Sell it at Rusty\'s Pawn in Port Rusty.', '#ffd23f'); return; }
     if (s.t === 'med') { if (P.hp >= P.max) { say('You are already healthy.'); return; } P.hp = Math.min(P.max, P.hp + 45); floater(P.x, P.y - 16, '+45 HP', '#ff8aa0'); blip(700, 0.15, 'sine', 0.05, 1.5); }
     else { if (P.armor >= 100) { say('Armor is already full.'); return; } P.armor = Math.min(100, P.armor + 50); floater(P.x, P.y - 16, '+50 ARMOR', '#9ad0ff'); blip(600, 0.15, 'sine', 0.05, 1.5); }
     if (--s.n <= 0) P.bag[i] = null;
@@ -124,7 +164,7 @@
   const DV = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
   const laneOff = d => ({ x: -DV[d].y * LANE, y: DV[d].x * LANE });   // right-hand traffic
   const stars = () => heat < 12 ? 0 : Math.min(5, 1 + Math.floor((heat - 12) / 22));   // 1 star at 12 heat, then every 22
-  function addHeat(n) { const was = stars(); if (!copNear(450)) n *= 0.35;   // crimes nobody official sees barely count
+  function addHeat(n, force) { const was = stars(); if (!force && !copNear(450)) n *= 0.35;   // crimes nobody official sees barely count
     heat = clamp(heat + n, 0, 100); if (n > 0) lostT = 0; if (stars() > was) { blip(900, 0.15, 'square', 0.05, 0.6); say('WANTED LEVEL ' + '★'.repeat(stars())); } }
   function say(t, c) { msgs.unshift({ t, c: c || '#fff', life: 3.2 }); if (msgs.length > 4) msgs.pop(); }
   function puff(x, y, col, n, sp, life) { for (let k = 0; k < n; k++) { const a = rnd(0, TAU), v = rnd(sp * 0.3, sp); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(0.25, life || 0.5), max: life || 0.5, col, r: rnd(2, 4) }); } }
@@ -174,7 +214,7 @@
   function copNear(d) { for (const c of cars) if (c.kind === 'cop' && !c.dead && Math.hypot(c.x - P.x, c.y - P.y) < d) return true; for (const f of foes) if (f.fac === 'cop' && !f.ko && Math.hypot(f.x - P.x, f.y - P.y) < d) return true; return false; }
   // traffic AI: drives on the right-hand lane of the road grid, planning a path through each intersection
   function planTurn(c) {
-    const T = node(c.ti, c.tj), opts = []; for (let d = 0; d < 4; d++) { if (d === (c.dir + 2) % 4) continue; const ni = c.ti + DV[d].x, nj = c.tj + DV[d].y; if (ni >= 1 && ni <= N - 1 && nj >= 1 && nj <= N - 1) opts.push(d); }
+    const T = node(c.ti, c.tj), opts = []; for (let d = 0; d < 4; d++) { if (d === (c.dir + 2) % 4) continue; const ni = c.ti + DV[d].x, nj = c.tj + DV[d].y; if (ni >= 1 && ni <= NX - 1 && nj >= 1 && nj <= NY - 1) opts.push(d); }
     if (!opts.length) { c.dead = 1; c.vanish = true; return; }
     const dout = (c.kind === 'cop' ? pick(opts) : (opts.includes(c.dir) && Math.random() < 0.55 ? c.dir : pick(opts))), lo = laneOff(dout), li = laneOff(c.dir);
     const E = { x: T.x + DV[dout].x * 58 + lo.x, y: T.y + DV[dout].y * 58 + lo.y };
@@ -197,16 +237,16 @@
     stepCar(c, blocked ? -0.5 : (c.v < spd ? 0.7 : -0.2), str, blocked && c.v > 20, dt);
     if (Math.abs(c.v) < 6) c.stuck += dt; else c.stuck = 0; if (c.stuck > 14 || c.blockT > 18) c.vanish = true;
   }
-  function nearNode(x, y) { return { i: clamp(Math.round(x / B), 1, N - 1), j: clamp(Math.round(y / B), 1, N - 1) }; }
+  function nearNode(x, y) { return { i: clamp(Math.round(x / B), 1, NX - 1), j: clamp(Math.round(y / B), 1, NY - 1) }; }
   function computeFlow() {
-    const g = nearNode(P.x, P.y); flow = []; for (let i = 0; i <= N; i++) flow.push(new Array(N + 1).fill(999)); flow[g.i][g.j] = 0; const q = [[g.i, g.j]];
-    while (q.length) { const [i, j] = q.shift(); for (const d of DV) { const a = i + d.x, b = j + d.y; if (a >= 1 && a <= N - 1 && b >= 1 && b <= N - 1 && flow[a][b] === 999) { flow[a][b] = flow[i][j] + 1; q.push([a, b]); } } }
+    const g = nearNode(P.x, P.y); flow = []; for (let i = 0; i <= NX; i++) flow.push(new Array(NY + 1).fill(999)); flow[g.i][g.j] = 0; const q = [[g.i, g.j]];
+    while (q.length) { const [i, j] = q.shift(); for (const d of DV) { const a = i + d.x, b = j + d.y; if (a >= 1 && a <= NX - 1 && b >= 1 && b <= NY - 1 && flow[a][b] === 999) { flow[a][b] = flow[i][j] + 1; q.push([a, b]); } } }
   }
   function copAI(c, dt) {
     const d = Math.hypot(P.x - c.x, P.y - c.y), star = stars(); let tx = P.x, ty = P.y;
     if (!(d < 280 && los(c, P))) {
       const n = nearNode(c.x, c.y), here = flow ? flow[n.i][n.j] : 0; let best = null, bv = here;
-      for (const dd of DV) { const a = n.i + dd.x, b = n.j + dd.y; if (flow && a >= 1 && a <= N - 1 && b >= 1 && b <= N - 1 && flow[a][b] < bv) { bv = flow[a][b]; best = { x: a * B, y: b * B }; } }
+      for (const dd of DV) { const a = n.i + dd.x, b = n.j + dd.y; if (flow && a >= 1 && a <= NX - 1 && b >= 1 && b <= NY - 1 && flow[a][b] < bv) { bv = flow[a][b]; best = { x: a * B, y: b * B }; } }
       if (best) { tx = best.x; ty = best.y; } else if (here !== 0) { tx = n.i * B; ty = n.j * B; }
     }
     if (!P.veh && d < 230 && c.cops > 0) { c.v *= Math.pow(0.1, dt); if (Math.abs(c.v) < 40) dropCops(c); }
@@ -223,15 +263,16 @@
   }
   function spawnTraffic() {
     for (let t = 0; t < 12; t++) {
-      const i = rint(1, N - 1), j = rint(1, N - 1), d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (ni < 1 || ni > N - 1 || nj < 1 || nj > N - 1) continue;
+      const i = rint(1, NX - 1), j = rint(1, NY - 1), d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (ni < 1 || ni > NX - 1 || nj < 1 || nj > NY - 1) continue;
       const f = rnd(0.2, 0.8), lo = laneOff(d), x = i * B + DV[d].x * B * f + lo.x, y = j * B + DV[d].y * B * f + lo.y; if (Math.hypot(x - P.x, y - P.y) < 520 || Math.hypot(x - P.x, y - P.y) > 1500) continue;
       if (cars.some(o => Math.hypot(o.x - x, o.y - y) < 70)) continue;
       const r = Math.random(), model = r < 0.3 ? 'sedan' : r < 0.55 ? 'hatch' : r < 0.7 ? 'van' : r < 0.85 ? 'taxi' : 'sports'; const c = mkCar(x, y, d * Math.PI / 2, model, 'traffic'); c.dir = d; c.ti = ni; c.tj = nj; c.v = 90; cars.push(c); return c;
     } return null;
   }
   function spawnCop(swat) {
+    if (HWY) { for (let t = 0; t < 8; t++) { const sg = Math.random() < 0.5 ? 1 : -1, x = clamp(P.x + sg * rnd(650, 1100), 100, WORLD - 100), d = sg > 0 ? 2 : 0, y = B + laneOff(d).y; if (Math.abs(x - P.x) < 560 || cars.some(o => Math.hypot(o.x - x, o.y - y) < 70)) continue; const c = mkCar(x, y, d * Math.PI / 2, swat ? 'swat' : 'cop', 'cop'); c.cops = swat ? 3 : 2; c.dir = d; cars.push(c); return c; } return null; }
     for (let t = 0; t < 16; t++) {
-      const i = rint(1, N - 1), j = rint(1, N - 1), d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (ni < 1 || ni > N - 1 || nj < 1 || nj > N - 1) continue;
+      const i = rint(1, NX - 1), j = rint(1, NY - 1), d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (ni < 1 || ni > NX - 1 || nj < 1 || nj > NY - 1) continue;
       const f = rnd(0.2, 0.8), x = i * B + DV[d].x * B * f, y = j * B + DV[d].y * B * f; const dd = Math.hypot(x - P.x, y - P.y); if (dd < 560 || dd > 1300) continue;
       if (cars.some(o => Math.hypot(o.x - x, o.y - y) < 70)) continue;
       const c = mkCar(x, y, Math.atan2(P.y - y, P.x - x), swat ? 'swat' : 'cop', 'cop'); c.cops = swat ? 3 : 2; c.dir = d; cars.push(c); return c;
@@ -242,14 +283,14 @@
   const SKIN = ['#f1c9a0', '#e0ac7e', '#c68a5c', '#8d5a3a', '#f6d7b8'], SHIRT = ['#e8546a', '#4fa3e8', '#f2c14e', '#6fcf7c', '#b07be8', '#ff9248', '#ffffff', '#3ac9c9'];
   function pnPos(n) { const c = cells[n.i][n.j], m = 10; return [{ x: c.x + m, y: c.y + m }, { x: c.x + c.w - m, y: c.y + m }, { x: c.x + c.w - m, y: c.y + c.h - m }, { x: c.x + m, y: c.y + c.h - m }][n.k]; }
   function pnNext(n, prev) {
-    const o = [], add = (i, j, k) => { if (i >= 0 && i < N && j >= 0 && j < N && cells[i][j].type !== 'water') o.push({ i, j, k }); };
+    const o = [], add = (i, j, k) => { if (i >= 0 && i < NX && j >= 0 && j < NY && walkable(cells[i][j].type)) o.push({ i, j, k }); };
     add(n.i, n.j, (n.k + 1) % 4); add(n.i, n.j, (n.k + 3) % 4);
     if (n.k === 0) { add(n.i - 1, n.j, 1); add(n.i, n.j - 1, 3); } else if (n.k === 1) { add(n.i + 1, n.j, 0); add(n.i, n.j - 1, 2); } else if (n.k === 2) { add(n.i + 1, n.j, 3); add(n.i, n.j + 1, 1); } else { add(n.i - 1, n.j, 2); add(n.i, n.j + 1, 0); }
     const f = o.filter(a => !(prev && a.i === prev.i && a.j === prev.j && a.k === prev.k)); const l = f.length ? f : o; return l.length ? pick(l) : null;
   }
   function spawnPed() {
     for (let t = 0; t < 10; t++) {
-      const i = rint(0, N - 1), j = rint(0, N - 1); if (cells[i][j].type === 'water') continue; const n = { i, j, k: rint(0, 3) }, p0 = pnPos(n), nx = pnNext(n, null); if (!nx) continue;
+      const i = rint(0, NX - 1), j = rint(0, NY - 1); if (!walkable(cells[i][j].type)) continue; const n = { i, j, k: rint(0, 3) }, p0 = pnPos(n), nx = pnNext(n, null); if (!nx) continue;
       const dd = Math.hypot(p0.x - P.x, p0.y - P.y); if (dd < 480 || dd > 1100) continue;
       peds.push({ x: p0.x, y: p0.y, r: 9, hp: 20, n: nx, prev: n, tx: pnPos(nx).x, ty: pnPos(nx).y, sp: rnd(28, 50), skin: pick(SKIN), shirt: pick(SHIRT), hair: pick(['#222', '#5a3a1e', '#c9a14a', '#8a2b2b', '#444']), ko: 0, fear: 0, a: 0, anim: rnd(0, 6), vx: 0, vy: 0, fx: 0, fy: 0 }); return;
     }
@@ -270,7 +311,7 @@
       p.a = Math.atan2(my, mx); p.x += mx * sp * dt; p.y += my * sp * dt; const r = pushOut(p.x, p.y, 8); p.x = r.x; p.y = r.y;
     }
   }
-  function nearPedNode(p) { let best = null, bd = 1e9; const ci = clamp(Math.floor(p.x / B), 0, N - 1), cj = clamp(Math.floor(p.y / B), 0, N - 1); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { if (i < 0 || j < 0 || i >= N || j >= N || cells[i][j].type === 'water') continue; for (let k = 0; k < 4; k++) { const q = pnPos({ i, j, k }), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = { i, j, k }; } } } return best || { i: ci, j: cj, k: 0 }; }
+  function nearPedNode(p) { let best = null, bd = 1e9; const ci = clamp(Math.floor(p.x / B), 0, NX - 1), cj = clamp(Math.floor(p.y / B), 0, NY - 1); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { if (i < 0 || j < 0 || i >= NX || j >= NY || !walkable(cells[i][j].type)) continue; for (let k = 0; k < 4; k++) { const q = pnPos({ i, j, k }), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = { i, j, k }; } } } return best || { i: ci, j: cj, k: 0 }; }
 
   // ------------------------------------------------------------------ guns, bullets, enemies
   function fireBullet(o, ang, wp, own, dmgMul) {
@@ -311,7 +352,7 @@
   }
 
   // ------------------------------------------------------------------ player: on foot and behind the wheel
-  const inp = { mx: 0, my: 0, ax: 0, ay: 0, aimA: null, fire: false, brake: false, sprint: false, act: false, swap: 0, pick: -1 };
+  const inp = { mx: 0, my: 0, ax: 0, ay: 0, aimA: null, fire: false, brake: false, sprint: false, act: false, hold: false, swap: 0, pick: -1 };
   function enterCar(c) {
     if (c.dead) { say('That car is wrecked.', '#ffb'); return; }
     if (c.kind === 'traffic') { const a = c.a + Math.PI / 2; peds.push({ x: c.x + Math.cos(a) * 30, y: c.y + Math.sin(a) * 30, r: 9, hp: 20, n: null, prev: null, tx: 0, ty: 0, sp: 50, skin: pick(SKIN), shirt: pick(SHIRT), hair: '#333', ko: 0, fear: 5, a, anim: 0, vx: 0, vy: 0, fx: c.x, fy: c.y }); peds[peds.length - 1].n = nearPedNode(peds[peds.length - 1]); addHeat(copNear(450) ? 20 : 4); say('Carjacked!', '#ffd23f'); }
@@ -344,7 +385,7 @@
       const r = pushOut(P.x, P.y, P.r); P.x = r.x; P.y = r.y;
       if (inp.aimA !== null) P.a = inp.aimA; else P.a = Math.atan2(inp.ay - P.y, inp.ax - P.x);
       if (inp.fire) playerFire();
-      if (inp.act) { if (INT) interiorAct(); else { const z = nearZone(); if (z && ENTER[z.id]) enterBuilding(z); else { const c = nearestCar(58); if (c) enterCar(c); } } }
+      if (inp.act) { if (INT) interiorAct(); else { const z = nearZone(); if (z && ENTER[z.id]) enterBuilding(z); else if (z && z.id === 'station') openTrain(); else if (!holdTarget()) { const c = nearestCar(58); if (c) enterCar(c); } } }
       // cars and enemies can bump you
       if (!INT) for (const c of cars) if ((Math.abs(c.v) > 60) && !c.dead && Math.abs(c.x - P.x) < 50 && Math.abs(c.y - P.y) < 50) for (const q of carCircles(c)) if (Math.hypot(q.x - P.x, q.y - P.y) < q.r + P.r) { hurtPlayer(Math.abs(c.v) * 0.07); const a = Math.atan2(P.y - q.y, P.x - q.x); P.vx += Math.cos(a) * 160; P.vy += Math.sin(a) * 160; blip(140, 0.1, 'sawtooth', 0.05, 0.5); c.v *= 0.6; if (c.kind === 'cop') { P.invul = 0.4; } break; }
     }
@@ -359,8 +400,9 @@
 
   // ------------------------------------------------------------------ pickups, spawning and the police
   function spawnItem() {
-    for (let t = 0; t < 8; t++) { const i = rint(0, N - 1), j = rint(0, N - 1); if (cells[i][j].type === 'water') continue; const q = pnPos({ i, j, k: rint(0, 3) }); const x = q.x + rnd(-30, 30), y = q.y + rnd(-30, 30); const d = Math.hypot(x - P.x, y - P.y); if (d < 200 || d > 1300 || pointSolid(x, y)) continue;
-      const r = Math.random(), it = { x, y }; if (r < 0.55) { it.t = 'cash'; it.v = rint(20, 90); } else if (r < 0.75) it.t = 'health'; else if (r < 0.88) it.t = 'armor'; else it.t = 'ammo'; items.push(it); return; }
+    if (HWY) return;
+    for (let t = 0; t < 8; t++) { const i = rint(0, NX - 1), j = rint(0, NY - 1); if (!walkable(cells[i][j].type)) continue; const q = pnPos({ i, j, k: rint(0, 3) }); const x = q.x + rnd(-30, 30), y = q.y + rnd(-30, 30); const d = Math.hypot(x - P.x, y - P.y); if (d < 200 || d > 1300 || pointSolid(x, y)) continue;
+      const r = Math.random(), it = { x, y }; if (r < 0.34) { it.t = 'cash'; it.v = rint(10, 45); } else if (r < 0.62) it.t = 'health'; else if (r < 0.82) it.t = 'armor'; else it.t = 'ammo'; items.push(it); return; }
   }
   function updateItems(dt) {
     for (let k = items.length - 1; k >= 0; k--) { const it = items[k]; if (Math.hypot(it.x - P.x, it.y - P.y) < (P.veh ? 40 : 22) && busted <= 0) {
@@ -405,45 +447,74 @@
   // ------------------------------------------------------------------ missions
   const MISSIONS = []; let M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0 };
   function buildMissions() {
-    MISSIONS.length = 0; const gz = zoneBy('garage'), sz = zoneBy('safe'), dz = zoneBy('dock'), bz = zoneBy('bank'), mz = zoneBy('mall');
-    const nd = (i, j) => node(i, j), near = (n, dx, dy) => ({ x: n.x + dx, y: n.y + dy });
-    MISSIONS.push({ name: 'FIRST WHEELS', start: near(nd(5, 5), 0, 0), reward: 300, steps: [
-      { say: 'BOSS: Welcome to Neon Bay, rookie. Right now all you have is your fists. Earn some cash, then hit BANG & CO for a gun.' },
-      { say: 'BOSS: First things first. Grab the gold sports car just east of here.' },
+    MISSIONS.length = 0; const Z = (d, id) => WORLDS[d].zones.find(q => q.id === id), nd = (i, j) => node(i, j);
+    const gz = Z('downtown', 'garage'), dz = Z('harbor', 'dock'), mn = Z('heights', 'manor');
+    MISSIONS.push({ name: 'FIRST WHEELS', d: 'downtown', start: nd(5, 5), reward: 300, steps: [
+      { say: 'BOSS: Welcome to Neon Bay, rookie. Right now all you have is your fists, and honest work does not pay. Let us fix that.' },
+      { say: 'BOSS: First things first. Borrow the gold sports car just east of here. It will not mind.' },
       { car: { x: 6 * B - 40, y: 5 * B + 24, a: Math.PI / 2, model: 'sports', col: '#ffcc00' }, text: 'Get in the gold car (walk up to it and press E)' },
       { goto: { x: gz.x, y: gz.y, r: 70, inCar: true }, text: 'Drive to the Fresh Coat Garage (green marker)' } ] });
-    MISSIONS.push({ name: 'SPECIAL DELIVERY', start: near(nd(3, 5), 0, 0), reward: 500, steps: [
-      { say: 'BOSS: I need a package picked up and dropped across town. Quick.' },
+    MISSIONS.push({ name: 'HOT PACKAGE', d: 'downtown', start: nd(3, 5), reward: 500, steps: [
+      { say: 'BOSS: I need some stolen goods picked up and dropped across town. Quick, before anyone asks questions.' },
       { goto: { x: 2 * B, y: 3 * B, r: 55 }, text: 'Pick up the package' },
       { goto: { x: 8 * B, y: 7 * B, r: 60 }, text: 'Deliver it before time runs out!', time: 110 } ] });
-    MISSIONS.push({ name: 'DOCK CLEANUP', start: near(nd(3, 6), 0, 0), reward: 800, steps: [
-      { say: 'BOSS: The Harbor Gang took over the docks. You will want a gun from BANG & CO before you go show them the door.' },
-      { goto: { x: 2 * B, y: 7 * B, r: 70 }, text: 'Head to the docks (south-west)' },
-      { kill: { x: 1.5 * B, y: 7.5 * B, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Knock out the Harbor Gang' } ] });
-    MISSIONS.push({ name: 'HOT WHEELS', start: near(nd(6, 6), 0, 0), reward: 1100, steps: [
-      { say: 'BOSS: Take this red car for a spin. Heads up, the cops are watching it.' },
-      { car: { x: 7 * B - 30, y: 6 * B + 24, a: Math.PI / 2, model: 'sports', col: '#e8402a' }, text: 'Get in the red car' },
-      { escape: 3, text: 'Lose the police! (3 stars)' } ] });
-    MISSIONS.push({ name: 'MALL BRAWL', start: near(nd(7, 5), 0, 0), reward: 1600, steps: [
-      { say: 'BOSS: The Velvet Crew runs the Neon Mall. Time to clear it out.' },
+    MISSIONS.push({ name: 'TAG TEAM', d: 'downtown', start: nd(2, 3), reward: 600, steps: [
+      { say: 'BOSS: The Velvet Crew paints these walls. Time to show them who owns the town. Find walls with orange dashed boxes and HOLD E to spray.' },
+      { job: 'tag', n: 3, text: 'Spray 3 tags on walls (orange dashed boxes)' } ] });
+    MISSIONS.push({ name: 'SMASH AND GRAB', d: 'downtown', start: nd(7, 4), reward: 900, steps: [
+      { say: 'BOSS: The jewelry case in the Neon Mall. Get inside, HOLD E at the case until it breaks, then run. The alarm will bring the cops.' },
+      { job: 'jewel', n: 1, at: 'mall', text: 'Rob the jewelry case inside the Neon Mall' },
+      { escape: 2, text: 'Lose the police! (2 stars)' } ] });
+    MISSIONS.push({ name: 'MALL BRAWL', d: 'downtown', start: nd(8, 5), reward: 1600, steps: [
+      { say: 'BOSS: The Velvet Crew runs the Neon Mall. Time to clear it out. A gun from BANG & CO would help.' },
       { goto: { x: 8.5 * B, y: 3.9 * B, r: 90 }, text: 'Go to the Neon Mall (north-east)' },
       { kill: { x: 8.5 * B, y: 3.6 * B, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'thug'] }, text: 'Knock out the Velvet Crew' },
       { kill: { x: 8.5 * B, y: 3.6 * B, list: ['brute', 'brute', 'thug', 'thug', 'thug'] }, text: 'Round two! More are coming' } ] });
-    MISSIONS.push({ name: 'BIG MACK', start: near(nd(5, 6), 0, 0), reward: 4000, steps: [
-      { say: 'BOSS: Big Mack and his crew are waiting at the Neon Bank. Finish him.' },
-      { goto: { x: 5.5 * B, y: 7.65 * B, r: 90 }, text: 'Go to the Neon Bank (south)' },
-      { kill: { x: 5.5 * B, y: 7.65 * B, list: ['boss', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Defeat Big Mack and his crew' } ] });
+    MISSIONS.push({ name: 'HOUSE CALLS', d: 'downtown', start: nd(3, 6), reward: 1300, steps: [
+      { say: 'BOSS: Maple Grove is full of houses with nobody home. Get there by Metro or by driving the highway, and take what you can carry.' },
+      { travel: 'grove', text: 'Travel to Maple Grove' },
+      { job: 'burgle', n: 3, d: 'grove', text: 'Break into 3 houses (HOLD E at a pink door ring)' },
+      { travel: 'harbor', text: 'Travel to Port Rusty (cops cannot ride the Metro with you if you are wanted)' },
+      { job: 'fence', n: 1, d: 'harbor', at: 'fence', text: "Sell your loot at Rusty's Pawn" } ] });
+    MISSIONS.push({ name: 'DOCK CLEANUP', d: 'harbor', start: nd(3, 3), reward: 1500, steps: [
+      { say: 'BOSS: The Harbor Gang runs the docks here in Port Rusty. Gear up first, then show them the door.' },
+      { goto: { x: dz.x, y: dz.y + 20, r: 80 }, text: 'Head to the docks' },
+      { kill: { x: dz.x, y: dz.y + 90, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Knock out the Harbor Gang' } ] });
+    MISSIONS.push({ name: 'CHOP SHOP', d: 'harbor', start: nd(2, 3), reward: 1600, steps: [
+      { say: 'BOSS: Rusty at the Chop Shop pays well for fast cars. Steal the red one parked on the road, then drive it into the ring in front of the shop.' },
+      { car: { x: 5 * B - 40, y: 2 * B + 24, a: Math.PI / 2, model: 'sports', col: '#e8402a' }, text: 'Steal the red sports car' },
+      { job: 'chop', n: 1, text: 'Drive it into the Chop Shop ring' },
+      { say: 'BOSS: Good. One more. The blue one by the warehouses.' },
+      { car: { x: 6 * B - 40, y: 4 * B + 24, a: Math.PI / 2, model: 'sports', col: '#2a9df4' }, text: 'Steal the blue sports car' },
+      { job: 'chop', n: 1, text: 'Chop it too' } ] });
+    MISSIONS.push({ name: 'HOT WHEELS', d: 'downtown', start: nd(6, 6), reward: 1800, steps: [
+      { say: 'BOSS: Back in Downtown. Take this red car for a spin. Heads up, the cops are watching it.' },
+      { car: { x: 7 * B - 30, y: 6 * B + 24, a: Math.PI / 2, model: 'sports', col: '#e8402a' }, text: 'Get in the red car' },
+      { escape: 3, text: 'Lose the police! (3 stars)' } ] });
+    MISSIONS.push({ name: 'BANK JOB', d: 'downtown', start: nd(5, 6), reward: 3000, steps: [
+      { say: 'BOSS: The Neon Bank. Walk in, HOLD E at the counter to hold up the teller, and walk out. The cops will be all over you, so think about your escape.' },
+      { job: 'rob', n: 1, at: 'bank', text: 'Hold up the teller inside the Neon Bank' },
+      { escape: 3, text: 'Lose the police! (3 stars) Tip: a highway is a long straight road to lose them on' } ] });
+    MISSIONS.push({ name: 'HILLCREST HEIST', d: 'downtown', start: nd(7, 5), reward: 3500, steps: [
+      { say: 'BOSS: The rich folks in Hillcrest Heights keep a vault in their manor. Take the Metro or the highway north-west and crack it.' },
+      { travel: 'heights', text: 'Travel to Hillcrest Heights' },
+      { job: 'vault', n: 1, d: 'heights', at: 'manor', text: 'Crack the vault inside Hillcrest Manor' },
+      { escape: 2, text: 'Lose the police! (2 stars)' } ] });
+    MISSIONS.push({ name: 'BIG MACK', d: 'heights', start: nd(3, 4), reward: 6000, steps: [
+      { say: 'BOSS: Big Mack and his crew moved into the manor after your little visit. Finish him.' },
+      { goto: { x: mn.x, y: mn.y, r: 90 }, text: 'Go to Hillcrest Manor' },
+      { kill: { x: mn.x, y: mn.y - 10, list: ['boss', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Defeat Big Mack and his crew' } ] });
   }
   function startMission() {
-    const m = MISSIONS[M.idx]; M.run = true; M.step = -1; M.t = 0; say('MISSION: ' + m.name, '#ffd23f'); banner = { t: 'MISSION: ' + m.name, sub: '', life: 2.4 }; nextStep();
+    const m = MISSIONS[M.idx]; M.run = true; M.step = -1; M.t = 0; M.jobs = 0; say('MISSION: ' + m.name, '#ffd23f'); banner = { t: 'MISSION: ' + m.name, sub: '', life: 2.4 }; nextStep();
   }
-  function nextStep() {
-    const m = MISSIONS[M.idx]; M.step++; M.t = 0; if (M.step >= m.steps.length) return passMission();
-    const s = m.steps[M.step]; M.sayT = 0;
+  const stepD = (m, st) => st.d || (st.escape || st.travel || st.say ? null : m.d);
+  function nextStep() { const m = MISSIONS[M.idx]; M.step++; M.t = 0; M.sayT = 0; M.spawned = false; M.jobs = 0; if (M.step >= m.steps.length) return passMission(); }
+  function spawnStep(s) {
     if (s.car) { const c = mkCar(s.car.x, s.car.y, s.car.a, s.car.model, 'parked', s.car.col); c.target = true; cars.push(c); M.car = c; }
     if (s.kill) { M.foesAlive = 0; for (const k of s.kill.list) { const a = rnd(0, TAU), rr = rnd(20, 110); let x = s.kill.x + Math.cos(a) * rr, y = s.kill.y + Math.sin(a) * rr; for (let t = 0; t < 8 && pointSolid(x, y); t++) { x = s.kill.x + rnd(-100, 100); y = s.kill.y + rnd(-90, 90); } const f = mkFoe(x, y, k, 'gang'); f.mission = true; f.home = { x, y }; foes.push(f); } }
     if (s.kill) { for (const [t, n] of (s.kill.list.includes('boss') ? [['health', 3], ['armor', 2]] : [['health', 2], ['armor', 1]])) for (let q = 0; q < n; q++) { let x = s.kill.x + rnd(-130, 130), y = s.kill.y + rnd(-110, 110); for (let t2 = 0; t2 < 10 && pointSolid(x, y); t2++) { x = s.kill.x + rnd(-130, 130); y = s.kill.y + rnd(-110, 110); } items.push({ x, y, t }); } }
-    if (s.escape) { heat = Math.max(heat, s.escape * 20 - 4); lostT = 0; for (let k = 0; k < 2; k++) spawnCop(false); }
+    if (s.escape) { heat = Math.max(heat, s.escape * 22 - 4); lostT = 0; for (let k = 0; k < 2; k++) spawnCop(false); }
   }
   function passMission() {
     const m = MISSIONS[M.idx]; M.run = false; P.cash += m.reward; banner = { t: 'MISSION PASSED', sub: m.name + '   +$' + m.reward, life: 3.4, good: true }; blip(520, 0.12, 'triangle', 0.06, 1.2); setTimeout(() => blip(780, 0.2, 'triangle', 0.06, 1.3), 140);
@@ -452,24 +523,38 @@
   }
   function failMission(why) { if (!M.run) return; M.run = false; foes = foes.filter(f => !f.mission); cars = cars.filter(c => !(c.target)); banner = { t: 'MISSION FAILED', sub: why || '', life: 3, bad: true }; blip(200, 0.4, 'sawtooth', 0.06, 0.5); }
   function tickMission(dt) {
-    if (!M.run) { if (M.idx < MISSIONS.length && !(busted > 0)) { const s = MISSIONS[M.idx].start; if (Math.hypot(s.x - P.x, s.y - P.y) < 46 && stars() === 0) startMission(); } return; }
+    if (!M.run) { if (M.idx < MISSIONS.length && !(busted > 0)) { const m0 = MISSIONS[M.idx], st = m0.start; if (m0.d === DIST.id && Math.hypot(st.x - P.x, st.y - P.y) < 46 && stars() === 0) startMission(); } return; }
     const m = MISSIONS[M.idx], s = m.steps[M.step]; M.t += dt; if (!s) return;
     if (s.say) { M.sayT = M.t; if (M.t > 3.6) nextStep(); return; }
     if (s.time && M.t > s.time) return failMission('Out of time!');
+    if (s.travel) { if (DIST.id === s.travel) nextStep(); return; }
+    const sd = stepD(m, s);
+    if (!M.spawned && (!sd || sd === DIST.id)) { M.spawned = true; spawnStep(s); }
+    if (sd && sd !== DIST.id) return;
     if (s.car) { if (P.veh === M.car) nextStep(); else if (M.car && M.car.dead) failMission('The car was wrecked.'); }
     else if (s.goto) { if (Math.hypot(s.goto.x - P.x, s.goto.y - P.y) < s.goto.r && (!s.goto.inCar || P.veh)) { blip(700, 0.1, 'triangle', 0.05, 1.3); nextStep(); } }
     else if (s.kill) { M.foesAlive = foes.filter(f => f.mission && f.hp > 0).length; if (M.foesAlive === 0) nextStep(); }
     else if (s.escape) { if (M.t > 3 && stars() === 0) nextStep(); }
+    else if (s.job) { if (M.jobs >= s.n) { blip(700, 0.1, 'triangle', 0.05, 1.3); nextStep(); } }
   }
-  function curObjective() { if (!M.run) { if (M.idx < MISSIONS.length) return { x: MISSIONS[M.idx].start.x, y: MISSIONS[M.idx].start.y, mission: true, text: 'Start: ' + MISSIONS[M.idx].name }; return null; } const s = MISSIONS[M.idx].steps[M.step]; if (!s) return null;
-    if (s.goto) return { x: s.goto.x, y: s.goto.y, text: s.text, r: s.goto.r }; if (s.car && M.car) return { x: M.car.x, y: M.car.y, text: s.text }; if (s.kill) { let b = null, bd = 1e9; for (const f of foes) if (f.mission && f.hp > 0) { const d = Math.hypot(f.x - P.x, f.y - P.y); if (d < bd) { bd = d; b = f; } } return { x: b ? b.x : P.x, y: b ? b.y : P.y, text: s.text + ' (' + foes.filter(f => f.mission && f.hp > 0).length + ' left)', enemy: true }; }
-    if (s.escape) return { text: s.text, none: true }; if (s.say) return { text: s.say, none: true, say: true }; return null; }
+  function curObjective() {
+    if (!M.run) { if (M.idx >= MISSIONS.length || INT) return null; const m = MISSIONS[M.idx]; if (m.d !== DIST.id) return { text: 'Next job: ' + m.name + '  (in ' + DISTS[m.d].name + ')', none: true }; return { x: m.start.x, y: m.start.y, mission: true, text: 'Start: ' + m.name }; }
+    const m = MISSIONS[M.idx], s = m.steps[M.step]; if (!s) return null; if (s.say) return { text: s.say, none: true, say: true };
+    if (s.travel) return { text: s.text + ' (Metro or highway)', none: true }; if (s.escape) return { text: s.text, none: true };
+    const sd = stepD(m, s); if (sd && sd !== DIST.id) return { text: 'Go to ' + DISTS[sd].name + ' (Metro station or highway ramp)', none: true };
+    if (INT) return { text: s.text, none: true };
+    if (s.goto) return { x: s.goto.x, y: s.goto.y, text: s.text, r: s.goto.r }; if (s.car && M.car) return { x: M.car.x, y: M.car.y, text: s.text };
+    if (s.kill) { let b = null, bd = 1e9; for (const f of foes) if (f.mission && f.hp > 0) { const d = Math.hypot(f.x - P.x, f.y - P.y); if (d < bd) { bd = d; b = f; } } return { x: b ? b.x : P.x, y: b ? b.y : P.y, text: s.text + ' (' + foes.filter(f => f.mission && f.hp > 0).length + ' left)', enemy: true }; }
+    if (s.job) { let t = s.at ? zoneBy(s.at) : (s.job === 'chop' ? zoneBy('chop') : null); if (t) return { x: t.x, y: t.y, text: s.text, r: 50 }; let b = null, bd = 1e9; for (const j of jobs) if (j.type === s.job && clock >= j.until) { const d = Math.hypot(j.x - P.x, j.y - P.y); if (d < bd) { bd = d; b = j; } } return b ? { x: b.x, y: b.y, text: s.text + ' (' + Math.max(0, s.n - M.jobs) + ' to go)', r: 36 } : { text: s.text, none: true }; }
+    return null;
+  }
 
   // ------------------------------------------------------------------ busted, saving, shop
   function bust() {
     if (busted > 0) return; busted = 3.2; P.hp = 0; P.cause = stars() > 0 && copNear(300) ? 'BUSTED!' : 'KNOCKED OUT!'; if (P.veh) exitCar(true); blip(180, 0.6, 'sawtooth', 0.07, 0.4);
   }
   function respawnPlayer() {
+    if (DIST.id !== 'downtown') { useDistrict('downtown'); cars = []; peds = []; items = []; flow = null; M.spawned = false; }
     const z = zoneBy(P.cause === 'BUSTED!' ? 'police' : 'hospital'); const fee = Math.min(P.cash, Math.max(20, Math.floor(P.cash * 0.1))); P.cash -= fee; P.x = z.x; P.y = z.y + 36; P.hp = 70; P.armor = 0; P.vx = P.vy = 0; heat = 0; lostT = 0; busted = 0; P.invul = 2;
     foes = foes.filter(f => f.fac !== 'cop' && !f.mission); bullets = []; cars = cars.filter(c => c.kind !== 'cop'); if (M.run) failMission('You were taken out.'); say(z.name + ': you were let go.   -$' + fee, '#ffb');
   }
@@ -483,9 +568,84 @@
       P.armor = d.armor || 0; P.bank = d.bank || 0; P.outfit = (d.outfit | 0) % OUTFITS.length; dayT = d.dayT || 0.3; P.kills = d.kills || 0; P.w = 0; return true; } catch (e) { return false; }
   }
 
+  // ------------------------------------------------------------------ travelling between districts (Metro or the highway)
+  const FARE = 25;
+  function startTravel(label, fn) { trans = { t: 0, dur: 1.5, label, fn, done: false }; }
+  function arrive(id, x, y, a, keepCar) {
+    useDistrict(id); if (x < 0) x += WORLD; const car = keepCar ? P.veh : null;
+    cars = car ? [car] : []; peds = []; foes = []; items = []; bullets = []; parts = []; floats = []; flow = null; flowT = 0; garageT = 0;
+    P.x = x; P.y = y; P.vx = P.vy = 0; P.a = a; if (car) { car.x = x; car.y = y; car.a = a; } else P.veh = null;
+    cam.x = x; cam.y = y; lostT = Math.max(lostT, 5); { const cs = M.run && MISSIONS[M.idx].steps[M.step]; if (cs && (cs.car || cs.kill)) M.spawned = false; } rampCd = 4;
+    for (let k = 0; k < 30; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); banner = { t: DIST.name.toUpperCase(), sub: HWY ? 'Keep driving to the end of the road' : '', life: 2.4 };
+  }
+  function enterHighway(rz) {
+    const h = HW[rz.hw], fromA = DIST.id === h.a, id = rz.hw; rampCd = 99;
+    startTravel('Taking the highway...', () => arrive(id, fromA ? 220 : -220, B + (fromA ? LANE : -LANE), fromA ? 0 : Math.PI, true));
+  }
+  function leaveHighway(side) {
+    const h = HW[DIST.id], to = side < 0 ? h.a : h.b, rp = WORLDS[to].zones.find(z => z.id === 'ramp' && z.hw === DIST.id), lo = { x: -rp.dy * LANE, y: rp.dx * LANE }; rampCd = 99;
+    startTravel('Arriving in ' + DISTS[to].name + '...', () => arrive(to, rp.x + rp.dx * 200 + lo.x, rp.y + rp.dy * 200 + lo.y, Math.atan2(rp.dy, rp.dx), true));
+  }
+  function openTrain() { if (stars() > 0) { say('Cops are watching the platform. Lose them first.', '#ffb'); return; } state = S.TRAIN; shopMsg = ''; }
+  function rideTo(id) {
+    if (P.cash < FARE) { shopMsg = 'Need $' + FARE + ' for a ticket.'; return; } P.cash -= FARE; state = S.PLAY;
+    startTravel('Riding the Metro to ' + DISTS[id].name + '...', () => { const z = WORLDS[id].zones.find(q => q.id === 'station'); arrive(id, z.x, z.y + 38, Math.PI / 2, false); });
+  }
+  function drawTrain() {
+    ctx.fillStyle = 'rgba(8,6,20,.94)'; ctx.fillRect(0, 0, W, H); label('NEON METRO', W / 2, 90, 44, '#6fd0ff'); label('Trains run between every district. Ticket $' + FARE + '. Driving the highway is free but takes a while.', W / 2, 124, 15, '#cdd');
+    let y = 160; for (const id of ['downtown', 'grove', 'harbor', 'heights']) { if (id === DIST.id) continue; button(DISTS[id].name, W / 2 - 210, y, 420, 60, () => rideTo(id), '#6fd0ff', '$' + FARE); y += 76; }
+    label(shopMsg, W / 2, y + 14, 20, '#ffd23f'); button('CANCEL', W / 2 - 90, y + 36, 180, 48, () => { state = S.PLAY; }, '#ff8a5a');
+  }
+  function drawTrans() { const k = trans.t / trans.dur, a = clamp((k < 0.5 ? k : 1 - k) * 2.6, 0, 1); ctx.fillStyle = 'rgba(8,6,20,' + a + ')'; ctx.fillRect(0, 0, W, H); if (a > 0.6) label(trans.label, W / 2, H / 2, 28, '#fff'); }
+
+  // ------------------------------------------------------------------ crimes you can pull off (hold E): graffiti, break-ins, ATMs, robberies, chop shop
+  const JOBDEF = { tag: { need: 2.2, label: 'Spray a tag' }, atm: { need: 2.6, label: 'Crack the ATM' }, burgle: { need: 4, label: 'Break in' } };
+  const TAGC = ['#ff4a8a', '#4ad0ff', '#ffd23f', '#7aff6a', '#c07aff'], IC = { jewel: { cash: 700, heat: 36, cd: 420, msg: 'The case is smashed! ALARM!' }, rob: { cash: 1200, heat: 58, cd: 600, msg: 'Cash in the bag! ALARM!' }, vault: { cash: 2200, heat: 36, cd: 600, loot: 2, msg: 'The vault is open! Grab it all!' }, painting: { cash: 450, heat: 14, cd: 420, msg: 'Nice painting. It fits under your coat.' } };
+  let hold = null, crimeCd = {}, chopT = 0; const LOOT = 110;
+  function onJob(type, n) { if (!M.run) return; const st = MISSIONS[M.idx].steps[M.step]; if (st && st.job === type) M.jobs += (n || 1); }
+  function holdTarget() {
+    if (P.veh || busted > 0 || trans) return null;
+    if (INT) { for (const sp of INT.def.spots) if (sp.hold && clock >= (crimeCd[sp.id] || 0) && Math.hypot(sp.x - P.x, sp.y - P.y) < sp.r) return { kind: 'int', id: sp.id, need: sp.hold, label: sp.label, ref: sp }; return null; }
+    let best = null, bd = 44; for (const j of jobs) { if (clock < j.until) continue; const d = Math.hypot(j.x - P.x, j.y - P.y); if (d < bd) { bd = d; best = j; } }
+    if (!best) return null; const jd = JOBDEF[best.type]; return { kind: 'job', id: best.type, need: jd.need * (best.rich ? 1.4 : 1), label: jd.label + (best.type === 'burgle' ? (best.rich ? ' (mansion)' : ' (house)') : ''), ref: best };
+  }
+  function holdUpdate(dt) {
+    const t = holdTarget(); if (!t || !inp.hold) { hold = null; return; }
+    if (!hold || hold.ref !== t.ref) hold = { ref: t.ref, t: 0, need: t.need, id: t.id, kind: t.kind, label: t.label };
+    hold.t += dt; if (Math.random() < dt * 14) puff(P.x + Math.cos(P.a) * 16, P.y + Math.sin(P.a) * 16, t.id === 'tag' ? TAGC[(Math.random() * 5) | 0] : '#ccc', 1, 50, 0.4);
+    if (hold.t >= hold.need) { const h = hold; hold = null; finishCrime(h); }
+  }
+  function finishCrime(h) {
+    const id = h.id, J = h.ref; blip(520, 0.12, 'triangle', 0.05, 1.3); scarePeds(P.x, P.y, 220);
+    if (h.kind === 'job') {
+      J.until = clock + (id === 'tag' ? 240 : id === 'atm' ? 300 : 420);
+      if (id === 'tag') { P.cash += 25; floater(P.x, P.y - 18, '+$25 street cred', '#ffb36b'); addHeat(7); }
+      else if (id === 'atm') { const v = rint(140, 280); P.cash += v; floater(P.x, P.y - 18, '+$' + v, '#7aff9a'); say('ATM cracked! The alarm is ringing.', '#ffd23f'); addHeat(10, true); }
+      else if (id === 'burgle') { const v = J.rich ? rint(250, 500) : rint(70, 170); P.cash += v; let got = 0; for (let k = 0; k < (J.rich ? 2 : 1); k++) if (addStack('loot')) got++; floater(P.x, P.y - 18, '+$' + v, '#7aff9a'); say(got ? 'You grabbed $' + v + ' and some loot. Sell it at Rusty\'s Pawn in Port Rusty.' : 'You grabbed $' + v + ' but your backpack is full of loot.', '#ffd23f');
+        if (Math.random() < (J.rich ? 0.6 : 0.35)) { say('ALARM! A neighbor called the police.', '#ff8a8a'); addHeat(26, true); } else addHeat(8); }
+      onJob(id);
+    } else {
+      const d = IC[id]; crimeCd[id] = clock + d.cd; P.cash += d.cash; for (let k = 0; k < (d.loot || 0); k++) addStack('loot'); floater(P.x, P.y - 18, '+$' + d.cash, '#7aff9a'); say(d.msg, '#ffd23f'); addHeat(d.heat, true); shake = 8; blip(300, 0.4, 'sawtooth', 0.05, 1.5); onJob(id);
+    }
+  }
+  function chopCheck(dt) {
+    const z = zoneBy('chop'); if (!z || !P.veh) { chopT = 0; return; } const c = P.veh;
+    if (Math.hypot(c.x - z.x, c.y - z.y) < z.r && Math.abs(c.v) < 90) { chopT += dt; if (chopT > 0.9) { chopT = 0; const pay = { sedan: 140, hatch: 110, van: 190, taxi: 160, sports: 420 }[c.m]; if (!pay) { say('The chop shop will not touch a police car.', '#ffb'); chopT = -3; return; } const v = Math.round(pay * (0.5 + 0.5 * c.hp / c.max) / 10) * 10; exitCar(true); cars = cars.filter(q => q !== c); if (M.car === c) M.car = null; P.cash += v; floater(P.x, P.y - 20, '+$' + v, '#7aff9a'); say('Chop shop: the ' + c.m + ' sold for $' + v + '.', '#7aff9a'); blip(700, 0.2, 'triangle', 0.05, 1.4); onJob('chop'); } } else chopT = 0;
+  }
+  function drawJobs() {
+    const x0 = cam.x - W / 2 / cam.z - 30, x1 = cam.x + W / 2 / cam.z + 30, y0 = cam.y - H / 2 / cam.z - 30, y1 = cam.y + H / 2 / cam.z + 30, ms = M.run ? MISSIONS[M.idx].steps[M.step] : null;
+    for (const j of jobs) { if (j.x < x0 || j.x > x1 || j.y < y0 || j.y > y1) continue; const ready = clock >= j.until, p = 0.5 + 0.5 * Math.sin(time * 4 + j.x), want = ms && ms.job === j.type && ready;
+      if (want) { ctx.globalAlpha = 0.25 + p * 0.2; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(j.x, j.y - 6, 30, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+      if (j.type === 'tag') { if (ready) { ctx.globalAlpha = 0.6 + p * 0.3; ctx.strokeStyle = '#ff9a3a'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.strokeRect(j.x - 18, j.y - 17, 36, 15); ctx.setLineDash([]); ctx.globalAlpha = 1; } else { ctx.strokeStyle = TAGC[j.col || 0]; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(j.x - 15, j.y - 7); ctx.bezierCurveTo(j.x - 7, j.y - 17, j.x + 1, j.y, j.x + 15, j.y - 12); ctx.stroke(); ctx.lineCap = 'butt'; } }
+      else if (j.type === 'atm') { ctx.fillStyle = '#2a3a4a'; ctx.fillRect(j.x - 8, j.y - 16, 16, 15); ctx.fillStyle = ready ? '#7affd2' : '#555'; ctx.fillRect(j.x - 5, j.y - 13, 10, 6); if (ready) { ctx.globalAlpha = 0.5 + p * 0.4; ctx.strokeStyle = '#7affd2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(j.x, j.y - 8, 14, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } }
+      else if (j.type === 'burgle') { if (ready) { ctx.globalAlpha = 0.5 + p * 0.4; ctx.strokeStyle = j.rich ? '#ffd23f' : '#ff7ab8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 13 + p * 2, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } else { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 6, 0, TAU); ctx.fill(); } }
+    }
+  }
+  function drawHold() { if (!hold) return; rrect(W / 2 - 120, H - 138, 240, 38, 10, 'rgba(12,8,24,.88)', '#ff9a3a', 2); ctx.fillStyle = '#ff9a3a'; ctx.fillRect(W / 2 - 112, H - 112, 224 * clamp(hold.t / hold.need, 0, 1), 8); label(hold.label, W / 2, H - 121, 13, '#fff'); }
+
   // ------------------------------------------------------------------ buildings you can walk into (the world pauses while you are inside)
   const OUTFITS = ['#ff7a2a', '#3ac9c9', '#b07be8', '#6fcf7c', '#ff5a8a', '#f2c14e', '#ffffff', '#2f2f3a'];
-  const ENTER = { police: 1, hospital: 1, gun: 1, safe: 1, bank: 1, mall: 1 };
+  const ENTER = { police: 1, hospital: 1, gun: 1, safe: 1, bank: 1, mall: 1, fence: 1, manor: 1 };
   const INTERIORS = {
     gun: { name: 'BANG & CO', w: 640, h: 440, floor: ['#8a6a4a', '#7e5f42'], wall: '#3a2a20', door: { x: 320, y: 420 },
       solids: [{ x: 190, y: 100, w: 260, h: 36, kind: 'counter' }, { x: 30, y: 12, w: 580, h: 24, kind: 'rack' }, { x: 80, y: 250, w: 100, h: 46, kind: 'case' }, { x: 460, y: 250, w: 100, h: 46, kind: 'case' }, { x: 270, y: 310, w: 100, h: 46, kind: 'case' }, { x: 12, y: 110, w: 24, h: 200, kind: 'shelf' }, { x: 604, y: 110, w: 24, h: 200, kind: 'shelf' }],
@@ -502,11 +662,17 @@
       npcs: [], spots: [{ x: 90, y: 138, r: 44, id: 'sleep', label: 'Sleep & save game' }, { x: 436, y: 255, r: 44, id: 'outfit', label: 'Change outfit (free)' }] },
     bank: { name: 'NEON BANK', w: 760, h: 520, floor: ['#d9d2c0', '#cdc5b0'], wall: '#5a4a28', door: { x: 380, y: 500 },
       solids: [{ x: 250, y: 120, w: 260, h: 40, kind: 'counter' }, { x: 320, y: 14, w: 120, h: 28, kind: 'vault' }, { x: 110, y: 310, w: 110, h: 32, kind: 'bench' }, { x: 540, y: 310, w: 110, h: 32, kind: 'bench' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 700, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 340, y: 340, w: 80, h: 80, kind: 'fountain' }],
-      npcs: [{ x: 320, y: 92, shirt: '#2a4a7a', hair: '#222', name: 'Teller' }, { x: 440, y: 92, shirt: '#7a2a4a', hair: '#c9a14a', name: 'Teller' }, { x: 120, y: 160, shirt: '#333', hat: '#222', name: 'Guard' }], spots: [{ x: 380, y: 200, r: 50, id: 'bank', label: 'Bank: deposit / withdraw' }] },
+      npcs: [{ x: 320, y: 92, shirt: '#2a4a7a', hair: '#222', name: 'Teller' }, { x: 440, y: 92, shirt: '#7a2a4a', hair: '#c9a14a', name: 'Teller' }, { x: 120, y: 160, shirt: '#333', hat: '#222', name: 'Guard' }], spots: [{ x: 380, y: 200, r: 50, id: 'bank', label: 'Bank: deposit / withdraw' }, { x: 520, y: 200, r: 44, id: 'rob', hold: 5, label: 'Hold up the teller' }] },
+    fence: { name: "RUSTY'S PAWN", w: 560, h: 380, floor: ['#9a8a6a', '#8e7e5e'], wall: '#3a2e20', door: { x: 280, y: 360 },
+      solids: [{ x: 150, y: 80, w: 260, h: 36, kind: 'counter' }, { x: 24, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 512, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 70, y: 240, w: 90, h: 40, kind: 'case' }, { x: 400, y: 240, w: 90, h: 40, kind: 'case' }],
+      npcs: [{ x: 280, y: 54, shirt: '#7a5a2a', hat: '#222', name: 'Rusty' }], spots: [{ x: 280, y: 160, r: 46, id: 'sell', label: 'Sell loot ($110 each)' }] },
+    manor: { name: 'HILLCREST MANOR', w: 800, h: 560, floor: ['#e9dcc4', '#dccfb4'], wall: '#6a5a3a', door: { x: 400, y: 540 },
+      solids: [{ x: 330, y: 14, w: 140, h: 44, kind: 'vault' }, { x: 60, y: 14, w: 90, h: 14, kind: 'poster' }, { x: 140, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 510, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 350, y: 260, w: 100, h: 70, kind: 'table' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 740, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 24, y: 490, w: 36, h: 36, kind: 'plant' }, { x: 740, y: 490, w: 36, h: 36, kind: 'plant' }],
+      npcs: [{ x: 620, y: 130, shirt: '#222', hair: '#aaa', name: 'Butler' }], spots: [{ x: 400, y: 110, r: 46, id: 'vault', hold: 5, label: 'Crack the vault' }, { x: 105, y: 70, r: 40, id: 'painting', hold: 3, label: 'Steal the painting' }] },
     mall: { name: 'NEON MALL', w: 860, h: 540, floor: ['#e8d9f0', '#dccbe8'], wall: '#6a3a6a', door: { x: 430, y: 520 },
-      solids: [{ x: 50, y: 20, w: 190, h: 74, kind: 'booth', col: '#ff7ab8', t: 'FASHION' }, { x: 335, y: 20, w: 190, h: 74, kind: 'booth', col: '#7a9aff', t: 'ARCADE' }, { x: 620, y: 20, w: 190, h: 74, kind: 'booth', col: '#ffb040', t: 'BURGERS' }, { x: 380, y: 240, w: 100, h: 100, kind: 'fountain' }, { x: 120, y: 330, w: 110, h: 30, kind: 'bench' }, { x: 630, y: 330, w: 110, h: 30, kind: 'bench' }, { x: 30, y: 200, w: 36, h: 36, kind: 'plant' }, { x: 794, y: 200, w: 36, h: 36, kind: 'plant' }],
-      npcs: [{ x: 140, y: 70, shirt: '#ffffff', hair: '#8a2b2b', name: 'Stylist' }, { x: 430, y: 70, shirt: '#2a2a3a', hair: '#222', name: 'Arcade' }, { x: 715, y: 70, shirt: '#ffd23f', hat: '#e84a2a', name: 'Cook' }, { x: 220, y: 280, shirt: '#3ac9c9', hair: '#222', wander: 1 }, { x: 640, y: 400, shirt: '#b07be8', hair: '#5a3a1e', wander: 1 }, { x: 330, y: 430, shirt: '#6fcf7c', hair: '#c9a14a', wander: 1 }],
-      spots: [{ x: 145, y: 140, r: 46, id: 'fashion', label: 'Fashion: new outfit ($30)' }, { x: 430, y: 140, r: 46, id: 'claw', label: 'Claw machine ($5)' }, { x: 715, y: 140, r: 46, id: 'burger', label: 'Burger ($12, heals 30)' }] }
+      solids: [{ x: 50, y: 20, w: 190, h: 74, kind: 'booth', col: '#ff7ab8', t: 'FASHION' }, { x: 335, y: 20, w: 190, h: 74, kind: 'booth', col: '#7a9aff', t: 'ARCADE' }, { x: 620, y: 20, w: 190, h: 74, kind: 'booth', col: '#ffb040', t: 'BURGERS' }, { x: 380, y: 240, w: 100, h: 100, kind: 'fountain' }, { x: 120, y: 330, w: 110, h: 30, kind: 'bench' }, { x: 630, y: 330, w: 110, h: 30, kind: 'bench' }, { x: 30, y: 200, w: 36, h: 36, kind: 'plant' }, { x: 794, y: 200, w: 36, h: 36, kind: 'plant' }, { x: 200, y: 430, w: 130, h: 36, kind: 'jcase' }],
+      npcs: [{ x: 140, y: 70, shirt: '#ffffff', hair: '#8a2b2b', name: 'Stylist' }, { x: 430, y: 70, shirt: '#2a2a3a', hair: '#222', name: 'Arcade' }, { x: 715, y: 70, shirt: '#ffd23f', hat: '#e84a2a', name: 'Cook' }, { x: 220, y: 280, shirt: '#3ac9c9', hair: '#222', wander: 1 }, { x: 640, y: 400, shirt: '#b07be8', hair: '#5a3a1e', wander: 1 }, { x: 520, y: 450, shirt: '#6fcf7c', hair: '#c9a14a', wander: 1 }],
+      spots: [{ x: 145, y: 140, r: 46, id: 'fashion', label: 'Fashion: new outfit ($30)' }, { x: 430, y: 140, r: 46, id: 'claw', label: 'Claw machine ($5)' }, { x: 715, y: 140, r: 46, id: 'burger', label: 'Burger ($12, heals 30)' }, { x: 265, y: 396, r: 40, id: 'jewel', hold: 4, label: 'Smash the jewelry case' }] }
   };
   function enterBuilding(z) {
     if (P.veh) { say('Get out of the car first.', '#ffb'); return; }
@@ -522,6 +688,7 @@
     else if (s.id === 'shop') { state = S.SHOP; shopMsg = ''; }
     else if (s.id === 'bank') { state = S.BANK; shopMsg = ''; }
     else if (s.id === 'heal') { if (P.hp >= P.max) say('You are already healthy.'); else if (P.cash >= 50 || P.hp < 30) { const free = P.hp < 30; P.cash = Math.max(0, P.cash - (free ? 0 : 50)); P.hp = P.max; say('Patched up!' + (free ? ' (on the house)' : ' -$50'), '#7affd2'); blip(660, 0.25, 'triangle', 0.05, 1.5); } else say('Need $50.', '#ffb'); }
+    else if (s.id === 'sell') { let n = 0; for (let i = 0; i < P.bag.length; i++) { const b = P.bag[i]; if (b && b.t === 'loot') { n += b.n; P.bag[i] = null; } } if (!n) say('Rusty: Bring me something worth stealing.', '#ffd'); else { P.cash += n * 110; say('Rusty: ' + n + ' item' + (n > 1 ? 's' : '') + ' for $' + n * 110 + '. I never saw you.', '#7aff9a'); blip(800, 0.2, 'triangle', 0.05, 1.4); onJob('fence', n); } }
     else if (s.id === 'tips') say(pick(['Officer Kim: Keep it clean out there. Cops only chase what they can see.', 'Officer Kim: Garage paint jobs wash away your wanted level.', 'Officer Kim: The safehouse is a great place to hide when it gets hot.', 'Officer Kim: Try the shooting range. It is free ammo and easy cash.']), '#9ad0ff');
     else if (s.id === 'range') { if (INT.rangeT > 0) return; if (P.w === 0 || P.wp[P.w].ammo <= 0) say('Equip a gun with ammo first (the range gives free ammo while you shoot).', '#ffb'); else if (P.cash < 10) say('Need $10.', '#ffb'); else { P.cash -= 10; INT.rangeT = 30; INT.score = 0; INT.targets = []; INT.tSpawn = 0; say('Range open! Hit the targets for 30 seconds ($4 each).', '#ffd23f'); } }
     else if (s.id === 'sleep') { P.hp = P.max; save(); dayT += 0.12; say('Game saved. You rest up.', '#d9b8ff'); blip(500, 0.3, 'sine', 0.05, 1.5); }
@@ -553,6 +720,7 @@
     else if (k === 'bench') { ctx.fillStyle = '#8a5a2a'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); }
     else if (k === 'fountain') { ctx.fillStyle = '#9aa0aa'; ctx.beginPath(); ctx.arc(cx, cy, s.w / 2, 0, TAU); ctx.fill(); ctx.fillStyle = '#58b8f0'; ctx.beginPath(); ctx.arc(cx, cy, s.w / 2 - 8, 0, TAU); ctx.fill(); ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.arc(cx, cy, 7 + Math.sin(time * 5) * 2, 0, TAU); ctx.fill(); }
     else if (k === 'booth') { ctx.fillStyle = '#e8e0f0'; ctx.fillRect(s.x, s.y, s.w, s.h); for (let a = 0; a < s.w; a += 20) { ctx.fillStyle = (a / 20) % 2 ? '#fff' : s.col; ctx.fillRect(s.x + a, s.y, 20, 30); } ctx.strokeStyle = '#2a1a30'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); label(s.t, cx, s.y + 56, 17, '#3a2a40'); }
+    else if (k === 'jcase') { const empty = clock < (crimeCd.jewel || 0); ctx.fillStyle = '#c9e8f4'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(s.x + 4, s.y + 4, s.w - 8, s.h - 8); if (!empty) for (let a = 0; a < 5; a++) { ctx.fillStyle = ['#ff5a8a', '#5ad0ff', '#ffe05a', '#8aff7a', '#c07aff'][a]; ctx.beginPath(); ctx.arc(s.x + 18 + a * 24, s.y + s.h / 2, 6 + Math.sin(time * 4 + a) * 1, 0, TAU); ctx.fill(); } else { ctx.strokeStyle = '#4a7a8a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s.x + 20, s.y + 4); ctx.lineTo(s.x + 60, s.y + s.h - 4); ctx.lineTo(s.x + 100, s.y + 6); ctx.stroke(); } ctx.strokeStyle = '#4a7a8a'; ctx.lineWidth = 2; ctx.strokeRect(s.x, s.y, s.w, s.h); }
     else { ctx.fillStyle = s.col || '#777'; ctx.fillRect(s.x, s.y, s.w, s.h); }
   }
   function drawInterior() {
@@ -562,7 +730,7 @@
     for (let a = 0; a < d.w; a += 40) for (let b = 0; b < d.h; b += 40) { ctx.fillStyle = ((a + b) / 40) % 2 ? d.floor[0] : d.floor[1]; ctx.fillRect(a, b, Math.min(40, d.w - a), Math.min(40, d.h - b)); }
     if (d.lane) { const l = d.lane; ctx.fillStyle = 'rgba(60,90,140,.22)'; ctx.fillRect(l.x, l.y, l.w, l.h); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.strokeRect(l.x, l.y, l.w, l.h); ctx.setLineDash([]); label('SHOOTING RANGE', l.x + l.w / 2, l.y + 22, 14, 'rgba(255,255,255,.7)'); }
     ctx.fillStyle = '#7a3a2a'; ctx.fillRect(d.door.x - 40, d.door.y - 4, 80, 22); label('EXIT', d.door.x, d.door.y + 12, 12, '#ffd');
-    for (const s of INT.def.spots) { const p = 0.5 + 0.5 * Math.sin(time * 3 + s.x); ctx.globalAlpha = 0.18 + p * 0.15; ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.8, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.85; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.7 + p * 0.08), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+    for (const s of INT.def.spots) { const p = 0.5 + 0.5 * Math.sin(time * 3 + s.x), scol = s.hold ? (clock < (crimeCd[s.id] || 0) ? '#888' : '#ff7a5a') : '#ffd23f'; ctx.globalAlpha = 0.18 + p * 0.15; ctx.fillStyle = scol; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.8, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.85; ctx.strokeStyle = scol; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.7 + p * 0.08), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
     for (const s of INT.solids) drawIntSolid(s);
     for (const t of INT.targets) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(t.x + 3, t.y + 4, 16, 0, TAU); ctx.fill(); for (let r = 0; r < 3; r++) { ctx.fillStyle = r % 2 ? '#fff' : '#e84a4a'; ctx.beginPath(); ctx.arc(t.x, t.y, 16 - r * 5, 0, TAU); ctx.fill(); } }
     for (const n of INT.npcs) { drawPerson(n.x, n.y, n.a, { shirt: n.shirt, skin: '#e8c39a', hair: n.hair, hat: n.hat, badge: n.badge, band: n.band, r: 10, walk: n.walk ? n.anim : 0 }); if (n.name && !n.wander) shadowText(n.name, n.x, n.y - 20, 11, '#fff'); }
@@ -589,29 +757,41 @@
   function button(t, x, y, w, h, fn, col, sub) { buttons.push({ x, y, w, h, fn }); const hot = mouse.x > x && mouse.x < x + w && mouse.y > y && mouse.y < y + h && !touch.on; rrect(x, y, w, h, 12, hot ? shade(col || '#ffcc33', 1.12) : (col || '#ffcc33'), '#1a1020', 3); label(t, x + w / 2, y + h / 2 + (sub ? -2 : 7), h > 44 ? 24 : 17, '#1a1020'); if (sub) label(sub, x + w / 2, y + h / 2 + 16, 12, '#2a1a30'); }
   const starPath = (x, y, r) => { ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); };
 
+  function drawHighway(x0, y0, x1, y1) {
+    const ry = B - R / 2, xa = Math.max(0, x0), xb = Math.min(WORLD, x1); ctx.fillStyle = '#3a3d47'; ctx.fillRect(xa, ry, xb - xa, R); ctx.fillStyle = '#e8e8e8'; ctx.fillRect(xa, ry + 4, xb - xa, 3); ctx.fillRect(xa, ry + R - 7, xb - xa, 3);
+    ctx.fillStyle = '#e9c43a'; ctx.fillRect(xa, B - 4, xb - xa, 3); ctx.fillRect(xa, B + 1, xb - xa, 3);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; for (let x = Math.floor(xa / 60) * 60; x < xb; x += 60) { ctx.fillRect(x, B - LANE - 1, 26, 3); ctx.fillRect(x + 30, B + LANE - 1, 26, 3); }
+    const h = HW[DIST.id]; for (let sx = 700; sx < WORLD; sx += 2400) { if (sx < x0 - 200 || sx > x1 + 200) continue; for (const [dx, txt] of [[0, DISTS[h.b].name + '  >'], [1100, '<  ' + DISTS[h.a].name]]) { const x = sx + dx; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 108, ry - 58, 220, 40); ctx.fillStyle = '#2a7a4a'; ctx.fillRect(x - 110, ry - 62, 220, 40); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(x - 106, ry - 58, 212, 32); label(txt, x, ry - 36, 14, '#fff'); ctx.fillStyle = '#777'; ctx.fillRect(x - 60, ry - 22, 6, 18); ctx.fillRect(x + 54, ry - 22, 6, 18); } }
+  }
   function drawGround(x0, y0, x1, y1) {
-    ctx.fillStyle = '#3a3d47'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    const i0 = clamp(Math.floor(x0 / B) - 0, 0, N - 1), i1 = clamp(Math.floor(x1 / B), 0, N - 1), j0 = clamp(Math.floor(y0 / B), 0, N - 1), j1 = clamp(Math.floor(y1 / B), 0, N - 1);
+    ctx.fillStyle = HWY ? '#4f8a46' : '#3a3d47'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    const i0 = clamp(Math.floor(x0 / B) - 0, 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const c = cells[i][j]; ctx.fillStyle = '#c3beb2'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.strokeStyle = '#9a958a'; ctx.lineWidth = 2; ctx.strokeRect(c.x + 1, c.y + 1, c.w - 2, c.h - 2);
+      const c = cells[i][j]; if (c.type === 'wild') { ctx.fillStyle = '#4f8a46'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.fillStyle = 'rgba(0,0,0,.07)'; for (let k = 0; k < 9; k++) ctx.fillRect(c.x + (k * 97 + j * 40) % Math.floor(c.w), c.y + (k * 53 + i * 31) % Math.floor(c.h), 20, 9); continue; }
+      ctx.fillStyle = '#c3beb2'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.strokeStyle = '#9a958a'; ctx.lineWidth = 2; ctx.strokeRect(c.x + 1, c.y + 1, c.w - 2, c.h - 2);
       const ix = c.x + 10, iy = c.y + 10, iw = c.w - 20, ih = c.h - 20;
       if (c.type === 'bld') { ctx.fillStyle = '#8f8b84'; ctx.fillRect(ix, iy, iw, ih); }
       else if (c.type === 'park') { ctx.fillStyle = '#5aa55a'; ctx.fillRect(ix, iy, iw, ih); ctx.fillStyle = '#d8c9a0'; ctx.fillRect(c.x + c.w / 2 - 8, iy, 16, ih); ctx.fillRect(ix, c.y + c.h / 2 - 8, iw, 16); ctx.fillStyle = 'rgba(0,0,0,.06)'; for (let k = 0; k < 14; k++) ctx.fillRect(ix + ((k * 53) % Math.floor(iw)), iy + ((k * 91) % Math.floor(ih)), 14, 8); }
       else if (c.type === 'plaza') { for (let a = 0; a < iw; a += 24) for (let b = 0; b < ih; b += 24) { ctx.fillStyle = ((a + b) / 24) % 2 ? '#d9cba8' : '#cdbd97'; ctx.fillRect(ix + a, iy + b, Math.min(24, iw - a), Math.min(24, ih - b)); } }
       else if (c.type === 'lot') { ctx.fillStyle = '#4b4f59'; ctx.fillRect(ix, iy, iw, ih); ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let a = 0; a < 6; a++) { ctx.fillRect(ix + 6 + a * 36, iy + 6, 3, 52); ctx.fillRect(ix + 6 + a * 36, iy + ih - 58, 3, 52); } }
+      else if (c.type === 'house') { ctx.fillStyle = '#74b866'; ctx.fillRect(ix, iy, iw, ih); ctx.fillStyle = 'rgba(0,0,0,.05)'; for (let a = 0; a < iw; a += 32) ctx.fillRect(ix + a, iy, 16, ih); ctx.fillStyle = '#cfc7b4'; ctx.fillRect(c.x + c.w / 2 - 6, iy, 12, ih); ctx.fillRect(ix, c.y + c.h / 2 - 6, iw, 12); }
+      else if (c.type === 'estate') { ctx.fillStyle = '#5fae6a'; ctx.fillRect(ix, iy, iw, ih); ctx.fillStyle = 'rgba(0,0,0,.05)'; for (let a = 0; a < iw; a += 28) ctx.fillRect(ix + a, iy, 14, ih); ctx.fillStyle = '#e6dcc0'; ctx.fillRect(c.x + c.w / 2 - 9, iy + ih * 0.3, 18, ih * 0.7); }
+      else if (c.type === 'ware') { ctx.fillStyle = '#85827c'; ctx.fillRect(ix, iy, iw, ih); ctx.fillStyle = 'rgba(255,214,60,.55)'; ctx.fillRect(ix + 4, iy + ih - 8, iw - 8, 3); }
       else if (c.type === 'dock') { ctx.fillStyle = '#9b7b4e'; ctx.fillRect(ix, iy, iw, ih); ctx.strokeStyle = 'rgba(60,40,20,.5)'; ctx.lineWidth = 2; for (let a = 0; a < ih; a += 14) { ctx.beginPath(); ctx.moveTo(ix, iy + a); ctx.lineTo(ix + iw, iy + a); ctx.stroke(); } }
       else if (c.type === 'arena') { ctx.fillStyle = '#8a8c95'; ctx.fillRect(ix, iy, iw, ih); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; ctx.strokeRect(ix + 14, iy + 84, iw - 28, ih - 98); }
       else if (c.type === 'water') { ctx.fillStyle = '#e3d3a0'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.fillStyle = '#2b7dc2'; ctx.fillRect(c.x + 8, c.y + 8, c.w - 16, c.h - 16); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; for (let a = 0; a < c.w - 30; a += 44) for (let b = 0; b < c.h - 30; b += 36) { ctx.beginPath(); ctx.arc(c.x + 30 + a + Math.sin(time + b) * 4, c.y + 30 + b, 8, 0.2, 2.9); ctx.stroke(); } }
     }
     // lane markings and crosswalks
     ctx.fillStyle = '#e9c43a';
-    for (let k = 1; k < N; k++) { const L = k * B; if (L > x0 - 10 && L < x1 + 10) for (let y = Math.max(0, Math.floor(y0 / 40) * 40); y < Math.min(WORLD, y1); y += 40) { if (Math.abs(((y + B / 2) % B) - B / 2) < 58) continue; ctx.fillRect(L - 2, y, 4, 22); }
-      if (L > y0 - 10 && L < y1 + 10) for (let x = Math.max(0, Math.floor(x0 / 40) * 40); x < Math.min(WORLD, x1); x += 40) { if (Math.abs(((x + B / 2) % B) - B / 2) < 58) continue; ctx.fillRect(x, L - 2, 22, 4); } }
+if (!HWY) {
+      for (let k = 1; k < NX; k++) { const L = k * B; if (L > x0 - 10 && L < x1 + 10) for (let y = Math.max(0, Math.floor(y0 / 40) * 40); y < Math.min(WORLDY, y1); y += 40) { if (Math.abs(((y + B / 2) % B) - B / 2) < 58) continue; ctx.fillRect(L - 2, y, 4, 22); } }
+      for (let k = 1; k < NY; k++) { const L = k * B; if (L > y0 - 10 && L < y1 + 10) for (let x = Math.max(0, Math.floor(x0 / 40) * 40); x < Math.min(WORLD, x1); x += 40) { if (Math.abs(((x + B / 2) % B) - B / 2) < 58) continue; ctx.fillRect(x, L - 2, 22, 4); } }
+    } else drawHighway(x0, y0, x1, y1);
     ctx.fillStyle = 'rgba(255,255,255,.8)';
-    for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) { const nx = i * B, ny = j * B; if (nx < x0 - 80 || nx > x1 + 80 || ny < y0 - 80 || ny > y1 + 80) continue; for (let k = -3; k <= 3; k++) { const o = k * 11; ctx.fillRect(nx + R / 2 + 4, ny + o - 3, 16, 6); ctx.fillRect(nx - R / 2 - 20, ny + o - 3, 16, 6); ctx.fillRect(nx + o - 3, ny + R / 2 + 4, 6, 16); ctx.fillRect(nx + o - 3, ny - R / 2 - 20, 6, 16); } }
+    if (!HWY) for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) { const nx = i * B, ny = j * B; if (nx < x0 - 80 || nx > x1 + 80 || ny < y0 - 80 || ny > y1 + 80) continue; for (let k = -3; k <= 3; k++) { const o = k * 11; ctx.fillRect(nx + R / 2 + 4, ny + o - 3, 16, 6); ctx.fillRect(nx - R / 2 - 20, ny + o - 3, 16, 6); ctx.fillRect(nx + o - 3, ny + R / 2 + 4, 6, 16); ctx.fillRect(nx + o - 3, ny - R / 2 - 20, 6, 16); } }
   }
   function drawSolids(x0, y0, x1, y1, pass) {
-    const i0 = clamp(Math.floor(x0 / B), 0, N - 1), i1 = clamp(Math.floor(x1 / B), 0, N - 1), j0 = clamp(Math.floor(y0 / B), 0, N - 1), j1 = clamp(Math.floor(y1 / B), 0, N - 1);
+    const i0 = clamp(Math.floor(x0 / B), 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const s of cells[i][j].solids) {
       if (pass === 0) {
         if (s.kind === 'bld') drawBuilding(s);
@@ -624,7 +804,8 @@
       } else if (s.kind === 'tree') { const cx = s.x + 8, cy = s.y + 8; ctx.fillStyle = '#2f7d3a'; ctx.beginPath(); ctx.arc(cx, cy, s.r, 0, TAU); ctx.fill(); ctx.fillStyle = '#43a64c'; ctx.beginPath(); ctx.arc(cx - s.r * 0.25, cy - s.r * 0.25, s.r * 0.68, 0, TAU); ctx.fill(); ctx.fillStyle = '#6cc86a'; ctx.beginPath(); ctx.arc(cx - s.r * 0.35, cy - s.r * 0.4, s.r * 0.3, 0, TAU); ctx.fill(); }
     }
   }
-  function drawBuilding(s) {
+  function drawBuilding(s) { drawBuilding0(s); if (s.house) { const hg = s.lv * 7; ctx.fillStyle = '#5a3a22'; ctx.fillRect(s.x + s.w / 2 - 5, s.y + s.h + 1, 10, hg); ctx.fillStyle = shade(s.col, 0.7); ctx.fillRect(s.x + 4, s.y + 4, s.w - 8, 8); } }
+  function drawBuilding0(s) {
     const hgt = s.lv * 7, col = s.col; ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(s.x + 6, s.y + 8, s.w + hgt * 0.4, s.h + hgt);
     ctx.fillStyle = shade(col, 0.62); ctx.fillRect(s.x, s.y + s.h - 2, s.w, hgt + 2);
     ctx.fillStyle = 'rgba(255,240,170,.75)'; for (let a = 8; a < s.w - 10; a += 14) for (let b = 0; b < s.lv; b++) ctx.fillRect(s.x + a, s.y + s.h + 2 + b * 7, 7, 4);
@@ -637,6 +818,10 @@
       else if (s.sign === 'safe') { ctx.fillStyle = '#e8d8ff'; ctx.beginPath(); ctx.moveTo(-32, 8); ctx.lineTo(0, -26); ctx.lineTo(32, 8); ctx.closePath(); ctx.fill(); ctx.fillRect(-22, 8, 44, 26); ctx.fillStyle = '#8a5fb5'; ctx.fillRect(-6, 18, 12, 16); label('SAFEHOUSE', 0, 56, 17, '#f4eaff'); }
       else if (s.sign === 'garage') { label('FRESH COAT', 0, -4, 22, '#eafff6'); label('GARAGE  $150', 0, 22, 15, '#c8ffe8'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
       else if (s.sign === 'mall') { label('NEON MALL', 0, 6, 24, '#fff'); }
+      else if (s.sign === 'station') { label('METRO', 0, -4, 26, '#e8fbff'); ctx.fillStyle = '#e8fbff'; ctx.fillRect(-30, 8, 60, 20); ctx.fillStyle = '#2a6a88'; ctx.fillRect(-26, 11, 12, 8); ctx.fillRect(-8, 11, 12, 8); ctx.fillRect(10, 11, 12, 8); ctx.fillStyle = '#333'; ctx.fillRect(-30, 28, 60, 4); label('TRAINS', 0, 50, 14, '#cfeefa'); }
+      else if (s.sign === 'fence') { label("RUSTY'S", 0, -8, 24, '#fff0cf'); label('PAWN  (cash for loot)', 0, 16, 13, '#ffe0a0'); ctx.fillStyle = '#ffd23f'; for (let a = -2; a <= 2; a++) { ctx.beginPath(); ctx.arc(a * 22, 40, 7, 0, TAU); ctx.fill(); } }
+      else if (s.sign === 'chop') { label('CHOP SHOP', 0, -6, 24, '#fff0e0'); label('stolen cars = cash', 0, 18, 14, '#ffd0b0'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
+      else if (s.sign === 'manor') { label('HILLCREST', 0, -8, 24, '#6a5a3a'); label('MANOR', 0, 16, 20, '#6a5a3a'); ctx.fillStyle = '#d8b84a'; ctx.beginPath(); ctx.moveTo(-26, 42); ctx.lineTo(0, 28); ctx.lineTo(26, 42); ctx.closePath(); ctx.fill(); }
       else if (s.sign === 'bank') { label('NEON BANK', 0, 2, 24, '#5a4a20'); ctx.fillStyle = '#c8bfa0'; for (let a = -3; a <= 3; a++) ctx.fillRect(a * 36 - 5, 12, 10, 14); }
       ctx.restore();
     } else { ctx.fillStyle = shade(col, 0.8); const r = s.sd; if (s.w > 60 && s.h > 50) { ctx.fillRect(s.x + 14 + r * 20, s.y + 14, 22, 16); ctx.fillRect(s.x + s.w - 42 - r * 10, s.y + s.h - 34, 26, 18); if (s.lv === 3 && s.sd > 0.6) { ctx.fillStyle = '#dde'; ctx.beginPath(); ctx.arc(s.x + s.w / 2, s.y + s.h / 2, Math.min(s.w, s.h) * 0.2, 0, TAU); ctx.fill(); ctx.strokeStyle = '#aab'; ctx.lineWidth = 2; ctx.stroke(); label('H', s.x + s.w / 2, s.y + s.h / 2 + 6, 16, '#889'); } } }
@@ -699,14 +884,14 @@
   function drawNight() {
     const d = darkness(); if (d < 0.05) return; nctx.globalCompositeOperation = 'source-over'; nctx.fillStyle = 'rgba(6,10,40,' + d + ')'; nctx.clearRect(0, 0, W, H); nctx.fillRect(0, 0, W, H); nctx.globalCompositeOperation = 'destination-out';
     const light = (x, y, r, a) => { const sx = (x - cam.x) * cam.z + W / 2, sy = (y - cam.y) * cam.z + H / 2; if (sx < -r || sx > W + r || sy < -r || sy > H + r) return; const g = nctx.createRadialGradient(sx, sy, 0, sx, sy, r * cam.z); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); nctx.fillStyle = g; nctx.beginPath(); nctx.arc(sx, sy, r * cam.z, 0, TAU); nctx.fill(); };
-    light(P.x, P.y, 150, 0.7); for (const c of cars) { light(c.x + Math.cos(c.a) * 55, c.y + Math.sin(c.a) * 55, 85, 0.75); } for (const z of zones) light(z.x, z.y, 120, 0.8); for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) light(i * B, j * B, 110, 0.55);
+    light(P.x, P.y, 150, 0.7); for (const c of cars) { light(c.x + Math.cos(c.a) * 55, c.y + Math.sin(c.a) * 55, 85, 0.75); } for (const z of zones) light(z.x, z.y, 120, 0.8); if (!HWY) for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) light(i * B, j * B, 110, 0.55); else for (let x = 300; x < WORLD; x += 600) light(x, B, 130, 0.5);
     ctx.drawImage(nightC, 0, 0);
   }
   function drawScene() {
     const sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x + sx, -cam.y + sy);
     const x0 = cam.x - W / 2 / cam.z - 40, x1 = cam.x + W / 2 / cam.z + 40, y0 = cam.y - H / 2 / cam.z - 40, y1 = cam.y + H / 2 / cam.z + 40;
-    drawGround(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 0); drawMarkers(); drawEntities(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 1);
+    drawGround(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 0); drawMarkers(); drawJobs(); drawEntities(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 1);
     for (const f of floats) { shadowText(f.t, f.x, f.y - (1.2 - f.life) * 30, 15, f.c); }
     ctx.restore(); drawNight();
   }
@@ -717,14 +902,14 @@
   const TB = { use: { x: 880, y: 250, r: 38, t: 'USE' }, gun: { x: 880, y: 340, r: 38, t: 'GUN' }, brake: { x: 880, y: 430, r: 38, t: 'BRAKE' } };
   function drawMini() {
     const mw = 168, mh = 168, mx = W - mw - 10, my = 10, s = 0.105; ctx.save(); ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 14); ctx.clip(); ctx.fillStyle = '#2b2e38'; ctx.fillRect(mx, my, mw, mh); ctx.translate(mx + mw / 2, my + mh / 2); ctx.scale(s, s); ctx.translate(-P.x, -P.y);
-    const ci = clamp(Math.floor(P.x / B), 0, N - 1), cj = clamp(Math.floor(P.y / B), 0, N - 1);
-    for (let i = ci - 3; i <= ci + 3; i++) for (let j = cj - 3; j <= cj + 3; j++) { if (i < 0 || j < 0 || i >= N || j >= N) continue; const c = cells[i][j]; ctx.fillStyle = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2' }[c.type]; ctx.fillRect(c.x, c.y, c.w, c.h); }
+    const ci = clamp(Math.floor(P.x / B), 0, NX - 1), cj = clamp(Math.floor(P.y / B), 0, NY - 1);
+    for (let i = ci - 3; i <= ci + 3; i++) for (let j = cj - 3; j <= cj + 3; j++) { if (i < 0 || j < 0 || i >= NX || j >= NY) continue; const c = cells[i][j]; ctx.fillStyle = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#6fae62', estate: '#58a06a', ware: '#76706a', wild: '#4f8a46' }[c.type]; ctx.fillRect(c.x, c.y, c.w, c.h); }
     for (const z of zones) { ctx.fillStyle = z.col; ctx.beginPath(); ctx.arc(z.x, z.y, 46, 0, TAU); ctx.fill(); }
     for (const c of cars) if (c.kind === 'cop' && !c.dead) { ctx.fillStyle = Math.floor(time * 4) % 2 ? '#ff4a4a' : '#4a7aff'; ctx.beginPath(); ctx.arc(c.x, c.y, 34, 0, TAU); ctx.fill(); }
     for (const f of foes) if (!f.down) { ctx.fillStyle = f.fac === 'cop' ? '#6ab0ff' : '#ff5a5a'; ctx.beginPath(); ctx.arc(f.x, f.y, 26, 0, TAU); ctx.fill(); }
     const o = curObjective(); if (o && !o.none && !o.enemy) { ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(o.x, o.y, 54, 0, TAU); ctx.fill(); ctx.stroke(); }
     ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(60, 0); ctx.lineTo(-40, -38); ctx.lineTo(-20, 0); ctx.lineTo(-40, 38); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.restore();
-    rrect(mx, my, mw, mh, 14, null, '#ffffff66', 3);
+    rrect(mx, my, mw, mh, 14, null, '#ffffff66', 3); shadowText(DIST.name, mx + mw / 2, my + mh + 18, 13, '#fff');
   }
   function drawHUD() {
     const dsp = Math.round(P.hp); rrect(10, 10, 250, 80, 12, 'rgba(12,8,24,.7)', '#ffffff30', 2);
@@ -739,7 +924,7 @@
     const w = WEAPONS[P.w], ws = P.wp[P.w]; rrect(W - 238, H - 76, 228, 66, 12, 'rgba(12,8,24,.7)', '#ffffff30', 2); ctx.save(); ctx.translate(W - 205, H - 43); if (P.w === 0) { ctx.fillStyle = '#e8c39a'; ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); ctx.fill(); ctx.stroke(); } else { ctx.scale(1.6, 1.6); drawWeaponShape(P.w - 1); } ctx.restore(); label(w.n, W - 150, H - 48, 17, '#fff', 'left'); label(P.w === 0 ? 'punch (no ammo)' : ws.ammo + ' rounds', W - 150, H - 26, 14, ws.ammo <= 0 && P.w ? '#ff7a7a' : '#ffd23f', 'left');
     drawBag();
     // objective
-    const o = INT ? null : curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(Math.round(Math.hypot(dx, dy) / 10) + ' m', W / 2, 70, 11, '#aab'); } }
+    const o = curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(Math.round(Math.hypot(dx, dy) / 10) + ' m', W / 2, 70, 11, '#aab'); } }
     if (o && o.say) { rrect(60, H - 186, W - 120 - 240, 62, 12, 'rgba(12,8,24,.85)', '#ffd23f', 2); ctx.font = '16px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; wrap(o.text, 80, H - 158, W - 160 - 240, 20); }
     // objective arrow at the screen edge
     if (o && !o.none && !o.say) { const sx = (o.x - cam.x) * cam.z + W / 2, sy = (o.y - cam.y) * cam.z + H / 2; if (sx < 20 || sx > W - 20 || sy < 80 || sy > H - 20) { const a = Math.atan2(sy - H / 2, sx - W / 2), ex = clamp(W / 2 + Math.cos(a) * 1000, 40, W - 40), ey = clamp(H / 2 + Math.sin(a) * 1000, 100, H - 40), t = Math.min((ex - W / 2) / (Math.cos(a) || 1e-6), (ey - H / 2) / (Math.sin(a) || 1e-6)); const px = W / 2 + Math.cos(a) * Math.abs(t), py = H / 2 + Math.sin(a) * Math.abs(t); ctx.save(); ctx.translate(clamp(px, 40, W - 40), clamp(py, 100, H - 40)); ctx.rotate(a); ctx.fillStyle = o.enemy ? '#ff5a5a' : '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } }
@@ -747,7 +932,7 @@
     let my = H - 200 - (o && o.say ? 36 : 0); for (const m of msgs) { ctx.globalAlpha = clamp(m.life, 0, 1); shadowText(m.t, 280 + 0, my - 0, 15, m.c, 'left'); my += 20; ctx.globalAlpha = 1; }
     const hint = promptText(); if (hint && busted <= 0) { rrect(W / 2 - 150, H - 108, 300, 34, 10, 'rgba(12,8,24,.8)', '#ffd23f', 2); label(hint, W / 2, H - 85, 15, '#fff'); }
     if (P.veh) { const c = P.veh; label(Math.round(Math.abs(c.v) * 0.42) + ' km/h', 20, H - 46, 22, '#fff', 'left'); rrect(20, H - 36, 120, 9, 4, '#222'); rrect(20, H - 36, 120 * clamp(c.hp / c.max, 0, 1), 9, 4, c.hp < c.max * 0.35 ? '#ff4a4a' : '#7aff9a'); }
-    if (!INT) drawMini(); else label(INT.def.name, W / 2, 34, 20, '#ffd23f');
+    if (!INT) drawMini();
     if (banner) { const t = banner.life, a = clamp(Math.min(t, banner.start ? 1 : 1), 0, 1); ctx.globalAlpha = Math.min(1, t * 1.5); shadowText(banner.t, W / 2, H * 0.34, banner.good ? 54 : 46, banner.good ? '#ffd23f' : banner.bad ? '#ff5a5a' : '#fff'); if (banner.sub) shadowText(banner.sub, W / 2, H * 0.34 + 36, 20, '#fff'); ctx.globalAlpha = 1; }
     if (busted > 0) { ctx.fillStyle = 'rgba(0,0,0,' + clamp((3.2 - busted) * 0.4, 0, 0.55) + ')'; ctx.fillRect(0, 0, W, H); if (busted < 2.9) shadowText(P.cause, W / 2, H / 2, 72, P.cause === 'BUSTED!' ? '#6ab0ff' : '#ff7a5a'); }
     if (P.flash2 > 0) { ctx.fillStyle = 'rgba(255,0,0,' + P.flash2 * 1.6 + ')'; ctx.fillRect(0, 0, W, H); }
@@ -760,6 +945,7 @@
       const x = BX + k * 50, y = BY, s = P.bag[k], eq = s && s.t === 'gun' && s.w === P.w; rrect(x, y, 46, 46, 8, eq ? 'rgba(60,48,10,.85)' : 'rgba(12,8,24,.72)', eq ? '#ffd23f' : '#ffffff40', eq ? 3 : 2); label('' + (k + 1), x + 7, y + 12, 10, '#ffffffaa', 'left');
       if (!s) continue; ctx.save(); ctx.translate(x + 23, y + 24);
       if (s.t === 'gun') { ctx.scale(1.25, 1.25); ctx.translate(-12, 0); drawWeaponShape(s.w - 1); ctx.restore(); label('' + P.wp[s.w].ammo, x + 23, y + 41, 11, P.wp[s.w].ammo <= 0 ? '#ff7a7a' : '#ffd23f'); continue; }
+      if (s.t === 'loot') { ctx.fillStyle = '#8a5a2a'; ctx.beginPath(); ctx.arc(0, 3, 10, 0, TAU); ctx.fill(); ctx.fillStyle = '#c99a5a'; ctx.fillRect(-4, -11, 8, 6); label('$', 0, 8, 14, '#ffe08a'); ctx.restore(); label('x' + s.n, x + 38, y + 41, 12, '#fff', 'right'); continue; }
       if (s.t === 'med') { rrect(-10, -10, 20, 20, 4, '#fff', '#c33', 2); ctx.fillStyle = '#e84a5a'; ctx.fillRect(-3, -7, 6, 14); ctx.fillRect(-7, -3, 14, 6); } else { ctx.fillStyle = '#5a9ae0'; ctx.beginPath(); ctx.moveTo(-10, -9); ctx.lineTo(10, -9); ctx.lineTo(10, 2); ctx.lineTo(0, 11); ctx.lineTo(-10, 2); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
       ctx.restore(); label('x' + s.n, x + 38, y + 41, 12, '#fff', 'right');
     }
@@ -767,9 +953,10 @@
   }
   function wrap(t, x, y, mw, lh) { const words = t.split(' '); let line = ''; for (const w of words) { const test = line + w + ' '; if (ctx.measureText(test).width > mw && line) { ctx.fillText(line, x, y); line = w + ' '; y += lh; } else line = test; } ctx.fillText(line, x, y); }
   function promptText() {
-    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(); return sp ? K + ': ' + sp.label : ''; }
-    if (P.veh) return '';
-    const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'garage') return 'Drive a car in here!'; }
+    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(); if (!sp) return ''; if (sp.hold) return clock < (crimeCd[sp.id] || 0) ? 'Already cleaned out. Come back later.' : 'HOLD ' + K + ': ' + sp.label; return K + ': ' + sp.label; }
+    if (P.veh) { const z2 = nearZone(); return z2 && z2.id === 'chop' ? 'Chop shop: slow down inside the ring' : ''; }
+    const jt = holdTarget(); if (jt) return 'HOLD ' + K + ': ' + jt.label;
+    const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'station') return K + ': Metro (ride to another district, $' + FARE + ')'; if (z.id === 'ramp') return 'Highway: drive a car in here'; if (z.id === 'garage') return 'Drive a car in here!'; if (z.id === 'chop') return 'Drive a stolen car in here for cash'; }
     const c = nearestCar(58); if (c && !c.dead) return (touch.on ? 'USE' : 'E') + ': Get in car'; return '';
   }
   function drawTouch() {
@@ -811,6 +998,7 @@
 
   // ------------------------------------------------------------------ main update / draw
   function readInput() {
+    inp.hold = keys.has('KeyE') || Object.values(touch.btn).includes('use');
     if (touch.on) {
       inp.mx = touch.mx; inp.my = touch.my; inp.fire = touch.aim !== null && state === S.PLAY; inp.aimA = touch.aim ? Math.atan2(touch.ay, touch.ax) : ((touch.mx || touch.my) ? Math.atan2(touch.my, touch.mx) : P.a); inp.brake = touch.brake; inp.sprint = Math.hypot(touch.mx, touch.my) > 0.97;
     } else {
@@ -819,8 +1007,11 @@
     }
   }
   function update(dt, menu) {
-    time += dt; dayT = (dayT + dt / 320) % 1; flowT -= dt;
-    if (!menu) { if (busted > 0) { busted -= dt; if (busted <= 0) respawnPlayer(); } readInput(); playerUpdate(dt); }
+    time += dt; dayT = (dayT + dt / 320) % 1; flowT -= dt; rampCd -= dt; clock += dt;
+    if (trans && !menu) { trans.t += dt; if (!trans.done && trans.t >= trans.dur / 2) { trans.done = true; trans.fn(); } if (trans.t >= trans.dur) trans = null; return; }
+    if (!menu) { if (busted > 0) { busted -= dt; if (busted <= 0) respawnPlayer(); } readInput(); playerUpdate(dt); holdUpdate(dt); chopCheck(dt);
+      if (HWY && !trans && !INT) { if (P.x < 40) leaveHighway(-1); else if (P.x > WORLD - 40) leaveHighway(1); }
+      if (!HWY && P.veh && !trans && !INT && rampCd <= 0) { const rz = zones.find(z => z.id === 'ramp' && Math.hypot(P.x - z.x, P.y - z.y) < z.r); if (rz) enterHighway(rz); } }
     if (INT) { interiorUpdate(dt); updateBullets(dt); } else {
     if (flowT <= 0) { computeFlow(); flowT = 0.5; }
     for (const c of cars) { if (c === P.veh) continue; if (c.kind === 'traffic') trafficAI(c, dt); else if (c.kind === 'cop' && !c.dead) copAI(c, dt); else stepCar(c, 0, 0, true, dt); }
@@ -834,14 +1025,14 @@
     else { const lead = P.veh ? Math.abs(P.veh.v) * 0.3 : 0, tx = P.x + Math.cos(P.a) * (P.veh ? lead : 0), ty = P.y + Math.sin(P.a) * (P.veh ? lead : 0), tz = P.veh ? 1.2 - Math.min(0.3, Math.abs(P.veh.v) / 330 * 0.3) : 1.4; cam.x += (tx - cam.x) * Math.min(1, dt * 5); cam.y += (ty - cam.y) * Math.min(1, dt * 5); cam.z += (tz - cam.z) * Math.min(1, dt * 2); }
   }
   function startGame(fresh) {
-    freshPlayer(); M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0 }; dayT = 0.3; if (!fresh) loadSave();
+    freshPlayer(); M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0, spawned: false, jobs: 0 }; dayT = 0.3; if (!fresh) loadSave(); useDistrict('downtown'); trans = null; clock = 0; rampCd = 0; hold = null; crimeCd = {}; for (const id in WORLDS) for (const j of WORLDS[id].jobs) j.until = 0;
     cars = []; peds = []; foes = []; bullets = []; items = []; parts = []; floats = []; msgs = []; banner = null; busted = 0; garageT = 0; INT = null;
     P.x = 4.55 * B; P.y = 5 * B + 24; P.a = 0; P.vx = P.vy = 0; P.kills = fresh ? 0 : P.kills; cam.x = P.x; cam.y = P.y; cam.z = 1.4; state = S.PLAY;
     for (let k = 0; k < 40; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); if (fresh) say('You only have your fists (left click to punch). Walk to the yellow MISSION marker.', '#ffd23f');
   }
   function draw() {
     buttons = [];
-    if (state === S.MENU) drawMenu(); else { if (INT) drawInterior(); else drawScene(); drawHUD(); drawTouch(); if (state === S.SHOP) drawShop(); else if (state === S.BANK) drawBank(); else if (state === S.PAUSE) drawPause(); }
+    if (state === S.MENU) drawMenu(); else { if (INT) drawInterior(); else drawScene(); drawHUD(); drawHold(); drawTouch(); if (state === S.SHOP) drawShop(); else if (state === S.BANK) drawBank(); else if (state === S.TRAIN) drawTrain(); else if (state === S.PAUSE) drawPause(); if (trans) drawTrans(); }
   }
   let last = performance.now(), menuT = 0;
   function frame(now) {
@@ -863,7 +1054,7 @@
     if (state === S.MENU && (ev.code === 'Enter')) startGame(false);
     else if (state === S.PLAY) { if (ev.code === 'KeyE') inp.act = true; else if (ev.code === 'KeyQ') P.swap = 1; else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') inp.pick = +ev.code.slice(5) - 1; else if (ev.code === 'Digit0') inp.pick = 99; else if (ev.code === 'KeyP' || ev.code === 'Escape') { state = S.PAUSE; engine(false, 0); } }
     else if (state === S.PAUSE && (ev.code === 'KeyP' || ev.code === 'Escape')) state = S.PLAY;
-    else if ((state === S.SHOP || state === S.BANK) && (ev.code === 'Escape' || ev.code === 'KeyE')) state = S.PLAY;
+    else if ((state === S.SHOP || state === S.BANK || state === S.TRAIN) && (ev.code === 'Escape' || ev.code === 'KeyE')) state = S.PLAY;
   });
   window.addEventListener('keyup', ev => keys.delete(ev.code));
   window.addEventListener('blur', () => { keys.clear(); mouse.down = false; if (state === S.PLAY) { state = S.PAUSE; engine(false, 0); } });
@@ -893,7 +1084,7 @@
   cv.addEventListener('touchend', tEnd, { passive: false }); cv.addEventListener('touchcancel', tEnd, { passive: false });
 
   // ------------------------------------------------------------------ boot
-  buildWorld(); buildMissions(); freshPlayer(); P.x = cam.x = 700; P.y = cam.y = 5 * B;
+  for (const id in DISTS) WORLDS[id] = buildWorld(id); useDistrict('downtown'); buildMissions(); freshPlayer(); P.x = cam.x = 700; P.y = cam.y = 5 * B;
   requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.__w = { INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, N, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
+  if (location.hash === '#debug') window.__w = { spawnCop, clock: () => clock, enterCar: enterCar, useDistrict, arrive, enterHighway, leaveHighway, WORLDS, DISTS, DIST: () => DIST, trans: () => trans, jobs: () => jobs, dims: () => [NX, NY, WORLD, WORLDY], rideTo, openTrain, INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, NX: () => NX, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
 })();
