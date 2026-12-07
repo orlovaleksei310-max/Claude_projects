@@ -140,7 +140,7 @@
   function los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 14); for (let k = 1; k < n; k++) { const t = k / n, s = pointSolid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); if (s && s.kind !== 'tree' && s.kind !== 'pond' && s.kind !== 'water') return false; } return true; }
 
   // ------------------------------------------------------------------ state
-  const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4, TRAIN: 5 };
+  const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4, TRAIN: 5, TALK: 6 };
   let state = S.MENU, time = 0, dayT = 0.3, shake = 0, buttons = [];
   let cars = [], peds = [], foes = [], bullets = [], items = [], parts = [], floats = [];
   let heat = 0, lostT = 0, sirenT = 0, copCd = 0, flow = null, flowT = 0, banner = null, busted = 0, paused = false, msgs = [], garageT = 0, shopMsg = '';
@@ -152,8 +152,8 @@
     { n: 'Shotgun', dmg: 9, rate: 0.75, spd: 700, spr: 0.3, pel: 6, range: 300, col: '#ff9a6b', price: 600, pack: 16, packPrice: 50, max: 64 },
     { n: 'Rifle', dmg: 34, rate: 0.4, spd: 1150, spr: 0.012, pel: 1, range: 900, col: '#b4f08a', price: 1000, pack: 30, packPrice: 60, max: 120 }
   ];
-  const P = { x: 0, y: 0, a: 0, hp: 100, max: 100, armor: 0, cash: 0, w: 0, wp: [], veh: null, cd: 0, r: 10, flash: 0, sprint: 0, ko: 0, vx: 0, vy: 0, anim: 0, kills: 0 };
-  function freshPlayer() { P.hp = 100; P.armor = 0; P.cash = 200; P.w = 0; P.veh = null; P.wp = [{ own: true, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }]; P.bag = new Array(9).fill(null); P.bank = 0; P.outfit = 0; heat = 0; lostT = 0; }
+  const P = { x: 0, y: 0, a: 0, hp: 100, max: 100, flags: {}, armor: 0, cash: 0, w: 0, wp: [], veh: null, cd: 0, r: 10, flash: 0, sprint: 0, ko: 0, vx: 0, vy: 0, anim: 0, kills: 0 };
+  function freshPlayer() { P.hp = 100; P.armor = 0; P.cash = 200; P.w = 0; P.veh = null; P.wp = [{ own: true, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }]; P.bag = new Array(9).fill(null); P.bank = 0; P.outfit = 0; heat = 0; lostT = 0; P.flags = {}; syncRevenge(); applyFlags(); }
   // 9-slot backpack: guns, medkits and armor vests each take a slot (medkits and vests stack up to 5). Fists are always available.
   const bagFree = () => P.bag.findIndex(s => !s);
   function addGunToBag(w) { const i = bagFree(); if (i < 0) return false; P.bag[i] = { t: 'gun', w }; P.wp[w].own = true; return true; }
@@ -437,7 +437,7 @@
     const star = stars(), want = [0, 1, 3, 4, 5, 6][star], have = cars.filter(c => c.kind === 'cop' && !c.dead).length;
     if (star > 0) { copCd -= dt; if (have < want && copCd <= 0) { spawnCop(star >= 4 && Math.random() < 0.35); copCd = 2.2; } }
     // wanted level slowly cools off when no cop can see you
-    if (star > 0) { if (copNear(380) && los({ x: P.x, y: P.y }, nearestCopPos())) lostT = 0; else lostT += dt; if (lostT > 5) { heat = Math.max(0, heat - dt * 9); if (stars() === 0) { say('The police lost you.', '#7affd2'); heat = 0; } } } else if (heat > 0) heat = Math.max(0, heat - dt * 3);
+    if (star > 0) { if (copNear(380) && los({ x: P.x, y: P.y }, nearestCopPos())) lostT = 0; else lostT += dt; if (lostT > 5) { heat = Math.max(0, heat - dt * 9 * decayMul()); if (stars() === 0) { say('The police lost you.', '#7affd2'); heat = 0; } } } else if (heat > 0) heat = Math.max(0, heat - dt * 3 * decayMul());
     if (star > 0 && have > 0) { sirenT -= dt; if (sirenT <= 0 && cars.some(c => c.kind === 'cop' && Math.hypot(c.x - P.x, c.y - P.y) < 700)) { blip(850, 0.2, 'sine', 0.03, 1); setTimeout(() => blip(650, 0.2, 'sine', 0.03, 1), 220); sirenT = 0.5; } }
   }
   function nearestCopPos() { let b = P, bd = 1e9; for (const c of cars) if (c.kind === 'cop') { const d = Math.hypot(c.x - P.x, c.y - P.y); if (d < bd) { bd = d; b = c; } } for (const f of foes) if (f.fac === 'cop' && !f.ko) { const d = Math.hypot(f.x - P.x, f.y - P.y); if (d < bd) { bd = d; b = f; } } return { x: b.x, y: b.y }; }
@@ -528,7 +528,7 @@
       { kill: { x: mn.x, y: mn.y - 10, list: ['boss', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Defeat Big Mack and his crew' } ] });
   }
   function startMission() {
-    const m = MISSIONS[M.idx]; M.run = true; M.step = -1; M.t = 0; M.jobs = 0; say('MISSION: ' + m.name, '#ffd23f'); banner = { t: 'MISSION: ' + m.name, sub: '', life: 2.4 }; nextStep();
+    const m = MISSIONS[M.idx]; M.run = true; M.mult = 1; M.step = -1; M.t = 0; M.jobs = 0; say('MISSION: ' + m.name, '#ffd23f'); banner = { t: 'MISSION: ' + m.name, sub: '', life: 2.4 }; nextStep();
   }
   const stepD = (m, st) => st.d || (st.escape || st.travel || st.say ? null : m.d);
   function nextStep() { const m = MISSIONS[M.idx]; M.step++; M.t = 0; M.sayT = 0; M.spawned = false; M.jobs = 0; if (M.step >= m.steps.length) return passMission(); }
@@ -539,7 +539,7 @@
     if (s.escape) { heat = Math.max(heat, s.escape * 22 - 4); lostT = 0; for (let k = 0; k < 2; k++) spawnCop(false); }
   }
   function passMission() {
-    const m = MISSIONS[M.idx]; M.run = false; P.cash += m.reward; banner = { t: 'MISSION PASSED', sub: m.name + '   +$' + m.reward, life: 3.4, good: true }; blip(520, 0.12, 'triangle', 0.06, 1.2); setTimeout(() => blip(780, 0.2, 'triangle', 0.06, 1.3), 140);
+    const m = MISSIONS[M.idx]; M.run = false; const rw = m.fixed ? m.reward : Math.round(m.reward * (M.mult || 1) * bossMul()); P.cash += rw; if (m.after) m.after(); banner = { t: 'MISSION PASSED', sub: m.name + '   +$' + rw, life: 3.4, good: true }; blip(520, 0.12, 'triangle', 0.06, 1.2); setTimeout(() => blip(780, 0.2, 'triangle', 0.06, 1.3), 140);
     M.idx++; if (M.idx >= MISSIONS.length) { banner = { t: 'YOU RULE NEON BAY!', sub: 'All missions complete. Keep exploring: gear up, stay out of trouble (or not).', life: 6, good: true }; } save();
     foes = foes.filter(f => !f.mission); heat = Math.min(heat, 40);
   }
@@ -580,9 +580,9 @@
     const z = zoneBy(P.cause === 'BUSTED!' ? 'police' : 'hospital'); const fee = Math.min(P.cash, Math.max(20, Math.floor(P.cash * 0.1))); P.cash -= fee; P.x = z.x; P.y = z.y + 36; P.hp = 70; P.armor = 0; P.vx = P.vy = 0; heat = 0; lostT = 0; busted = 0; P.invul = 2;
     foes = foes.filter(f => f.fac !== 'cop' && !f.mission); bullets = []; cars = cars.filter(c => c.kind !== 'cop'); if (M.run) failMission('You were taken out.'); say(z.name + ': you were let go.   -$' + fee, '#ffb');
   }
-  function save() { try { localStorage.setItem('wantedSave', JSON.stringify({ cash: P.cash, idx: M.idx, wp: P.wp.map(w => ({ own: w.own, ammo: w.ammo })), bag: P.bag, bank: P.bank, outfit: P.outfit, armor: P.armor, dayT, kills: P.kills })); } catch (e) { /* storage blocked */ } }
+  function save() { try { localStorage.setItem('wantedSave', JSON.stringify({ cash: P.cash, idx: M.idx, wp: P.wp.map(w => ({ own: w.own, ammo: w.ammo })), bag: P.bag, bank: P.bank, outfit: P.outfit, armor: P.armor, dayT, kills: P.kills, flags: P.flags })); } catch (e) { /* storage blocked */ } }
   function loadSave() {
-    try { const d = JSON.parse(localStorage.getItem('wantedSave') || 'null'); if (!d) return false; P.cash = d.cash; M.idx = clamp(d.idx | 0, 0, MISSIONS.length);
+    try { const d = JSON.parse(localStorage.getItem('wantedSave') || 'null'); if (!d) return false; P.cash = d.cash; P.flags = d.flags || {}; syncRevenge(); applyFlags(); M.idx = clamp(d.idx | 0, 0, MISSIONS.length);
       let wp = (d.wp || []).map(w => ({ own: !!w.own, ammo: w.ammo | 0 })); if (wp.length === 4) wp.unshift({ own: true, ammo: 0 });   // older saves had no fists slot
       while (wp.length < 5) wp.push({ own: false, ammo: 0 }); wp[0] = { own: true, ammo: 0 }; for (let k = 1; k < 5; k++) wp[k].ammo = Math.min(wp[k].ammo, WEAPONS[k].max); P.wp = wp;
       if (Array.isArray(d.bag)) P.bag = d.bag.slice(0, 9).concat(new Array(Math.max(0, 9 - d.bag.length)).fill(null)); else { P.bag = new Array(9).fill(null); let n = 0; for (let k = 1; k < 5; k++) if (wp[k].own) P.bag[n++] = { t: 'gun', w: k }; }
@@ -639,9 +639,127 @@
     const tr = trainAt(); if (tr.at < 0) { say('The doors are closed. Wait for the next stop.', '#ffb'); return; }
     const id = STOPS[tr.at]; startTravel('Stepping off at ' + STOPN[tr.at] + '...', () => { const z = WORLDS[id].zones.find(q => q.id === 'station'); arrive(id, z.x, z.y + 38, Math.PI / 2, false); });
   }
-  function bossTalk() {
-    if (M.run) { say(pick(['BOSS: Why are you still here? Finish the job.', 'BOSS: The clock is ticking, rookie.']), '#ffb'); return; }
-    if (M.idx >= MISSIONS.length) { say('BOSS: You run this town now. Enjoy it.', '#ffd23f'); return; } startMission();
+  function bossTalk() { openTalk('boss'); }
+  // ------------------------------------------------------------------ conversations: your answers set flags that change prices, payouts, heat and even the missions
+  const fl = () => P.flags, bossMul = () => 1 + 0.1 * clamp(fl().boss || 0, -3, 3);
+  const lootPrice = () => fl().rusty === 'friend' ? 135 : fl().rusty === 'rival' ? 85 : LOOT;
+  const pm = p => Math.round(p * (fl().bob === 'fan' ? 0.85 : fl().bob === 'angry' ? 1.2 : 1));
+  const decayMul = () => (fl().kimB ? 1.5 : 1) * (DIST && DIST.id === 'park' ? (fl().pat === 'friend' ? 2 : fl().pat === 'foe' ? 0.3 : 1) : 1);
+  const TALKSPOT = { shop: 'bob', heal: 'lee', sell: 'rusty', boss: 'boss', tips: 'kim', rtips: 'pat' };
+  let talk = null;
+  const icFor = id => { const d = IC[id], j = fl().jacob; if (id !== 'jvault') return d;
+    if (j === 'spared') return Object.assign({}, d, { heat: 30, msg: 'Jacob keeps his eyes shut. The vault is open, quietly.' });
+    if (j === 'deal') return Object.assign({}, d, { cash: 1000, heat: 0, msg: 'Jacob switched off the alarm. A quiet job.' });
+    if (j === 'threat') return Object.assign({}, d, { cash: 1000, msg: 'Jacob already gave you his wallet. The vault is thin.' });
+    return d; };
+  function applyFlags() { const f = fl(); P.max = 100 + (f.lee ? 25 : 0); P.hp = Math.min(P.hp, P.max);
+    const ts = INTERIORS.tower.spots, i = ts.findIndex(q => q.id === 'bsafe'), want = f.safeCode && !f.safeDone;
+    if (want && i < 0) ts.push({ x: 600, y: 120, r: 42, id: 'bsafe', hold: 6, label: "Crack the Boss's safe" }); else if (!want && i >= 0) ts.splice(i, 1); }
+  function syncRevenge() { for (let i = MISSIONS.length - 1; i >= 0; i--) if (MISSIONS[i].rev) MISSIONS.splice(i, 1);
+    const f = P.flags; if (!f || !f.rev || !MISSIONS.length) return; const tw = MISSIONS[0].start;
+    MISSIONS.splice(clamp(f.revAt | 0, 0, MISSIONS.length), 0, { rev: 1, fixed: 1, name: 'THE BOSS STRIKES BACK', d: 'downtown', start: tw, reward: 1500, after: () => { P.flags.rev = 2; }, steps: [
+      { say: 'BOSS: My safe is empty. Only one man knew that code. You went through Jacob, did you not? Nobody robs me.' },
+      { say: 'BOSS: My boys are waiting outside. Survive them, and maybe we can talk.' },
+      { kill: { x: tw.x, y: tw.y + 150, list: ['thug', 'thug', 'thug', 'thug', 'brute'] }, text: "Survive the Boss's goons" } ] }); }
+  function doHeal() { if (P.hp >= P.max) say('You are already healthy.'); else if (P.cash >= 50 || P.hp < 30) { const free = P.hp < 30; P.cash = Math.max(0, P.cash - (free ? 0 : 50)); P.hp = P.max; say('Patched up!' + (free ? ' (on the house)' : ' -$50'), '#7affd2'); blip(660, 0.25, 'triangle', 0.05, 1.5); } else say('Need $50.', '#ffb'); }
+  function doSell() { let n = 0; for (let i = 0; i < P.bag.length; i++) { const b = P.bag[i]; if (b && b.t === 'loot') { n += b.n; P.bag[i] = null; } } if (!n) say('Rusty: Bring me something worth stealing.', '#ffd'); else { const lp = lootPrice(); P.cash += n * lp; say('Rusty: ' + n + ' item' + (n > 1 ? 's' : '') + ' for $' + n * lp + '. I never saw you.', '#7aff9a'); blip(800, 0.2, 'triangle', 0.05, 1.4); onJob('fence', n); } }
+  const pay = n => { if (P.cash < n) { say('You need $' + n + '.', '#ffb'); return false; } P.cash -= n; return true; };
+  const BYE = { t: 'Goodbye.', go: null };
+  const DLG = {
+    jacob: { who: 'Jacob', start: () => fl().jacob ? 'again' : 'wake', n: {
+      wake: { t: '(Jacob sits bolt upright in bed.) Who... what?! Who are you? What are you doing in my house?!', c: [
+        { t: 'Sorry, wrong house.', go: 'spared', fx: () => { fl().jacob = 'spared'; } },
+        { t: 'The Boss sent me.', go: 'boss' },
+        { t: 'Hand over your money. Now.', go: 'threat', fx: () => { fl().jacob = 'threat'; P.cash += 500; addHeat(36, true); say('+$500, but Jacob hit the panic button!', '#ffd23f'); } }] },
+      spared: { t: 'Wrong house?! ...Fine. Close the door on your way out. I am going back to sleep and I did not see a thing.', c: [BYE] },
+      threat: { t: 'Take it! Take it all, just do not hurt me! (He hands you $500 and slaps the panic button. Sirens start somewhere.)', c: [BYE] },
+      boss: { t: 'The Boss?! That snake... What does he want this time?', c: [
+        { t: 'Pay me and I walk away. ($2000)', go: 'deal', fx: () => { fl().jacob = 'deal'; P.cash += 2000; say('+$2000 from Jacob', '#7aff9a'); } },
+        { t: 'Tell me about him. What is he hiding?', go: 'info', fx: () => { fl().jacob = 'info'; fl().safeCode = 1; applyFlags(); say('You learned the code to the Boss\'s safe.', '#ffd23f'); } },
+        { t: 'No deal. Open the vault.', go: 'enemy', fx: () => { fl().jacob = 'enemy'; addHeat(36, true); } }] },
+      deal: { t: 'Two thousand in cash, and you never saw me. Deal. I will even switch off the vault alarm myself.', c: [BYE] },
+      info: { t: 'Ha! You are not his dog, are you? Listen: he keeps a safe in his tower, behind the sofa. The code is 4-1-9-9. The old fool never changed it. Take his money, not mine.', c: [BYE] },
+      enemy: { t: '(He slams a silent alarm under the bed.) You will regret this, thug! The police are already on their way, and that vault is bolted tight now.', c: [BYE] },
+      again: { t: () => ({ spared: 'You again? Take what you want. I am not looking.', deal: 'We have a deal. Take the vault and go.', info: 'Did the code work? Do not tell the Boss where you heard it.', enemy: 'Get out of my house!', threat: 'Please... I already gave you everything!' })[fl().jacob], c: [BYE] } } },
+    boss: { who: 'The Boss', start: () => M.run ? 'busy' : M.idx >= MISSIONS.length ? 'done' : (fl().jacob === 'deal' && !fl().bd && M.idx > 0) ? 'debrief' : 'offer', n: {
+      busy: { t: () => pick(['Why are you still here? Finish the job.', 'The clock is ticking, rookie.']), c: [BYE] },
+      done: { t: 'You run this town now. Enjoy it.', c: [{ t: 'Smooth things over ($400).', req: () => (fl().boss || 0) < 0, fx: () => { if (!pay(400)) return false; fl().boss++; say('The Boss trusts you a little more.', '#ffd23f'); return false; } }, BYE] },
+      debrief: { t: 'Jacob has been quiet since your visit. Too quiet. Tell me, rookie. Did he pay you off?', c: [
+        { t: 'No, he put up a fight.', fx: () => { fl().bd = 1; }, go: () => { if (Math.random() < 0.5) { fl().boss = (fl().boss || 0) - 3; P.cash = Math.max(0, P.cash - 500); return 'caught'; } return 'lied'; } },
+        { t: 'Yes. Here is half. ($1000)', req: () => P.cash >= 1000, fx: () => { P.cash -= 1000; fl().boss = (fl().boss || 0) + 2; fl().bd = 1; }, go: 'honest' },
+        { t: 'Yes, and I am keeping it.', fx: () => { fl().boss = (fl().boss || 0) - 2; fl().bd = 1; }, go: 'keep' }] },
+      caught: { t: 'Liar. I have eyes in that house. That will cost you $500, and I will remember it.', go: 'offer', c: [{ t: 'Understood.', go: 'offer' }] },
+      lied: { t: 'Hm. I believe you. For now. Let us talk work.', c: [{ t: 'Sure.', go: 'offer' }] },
+      honest: { t: 'An honest thief. Rare. Your next payouts will be sweeter.', c: [{ t: 'Good.', go: 'offer' }] },
+      keep: { t: 'Greedy... but at least you did not lie. You will earn less from me for a while.', c: [{ t: 'Fair.', go: 'offer' }] },
+      offer: { t: () => { const m = MISSIONS[M.idx], b = fl().boss || 0, mood = fl().rev === 1 && m.rev ? 'We have a problem, rookie. ' : b >= 2 ? 'My best man! ' : b <= -2 ? 'You are on thin ice. ' : '';
+          return mood + (m.rev ? 'Somebody emptied my safe. Face the music.' : 'Next job: ' + m.name + '. Pays $' + (m.fixed ? m.reward : Math.round(m.reward * bossMul())) + '. Interested?'); }, c: [
+        { t: 'I am in.', fx: () => { startMission(); }, go: null },
+        { t: 'I want a bigger cut.', req: () => !MISSIONS[M.idx].fixed, go: 'haggle' },
+        { t: 'Smooth things over ($400).', req: () => (fl().boss || 0) < 0, fx: () => { if (!pay(400)) return false; fl().boss++; return false; } },
+        { t: 'Not now.', go: null }] },
+      haggle: { t: 'A bigger cut? Hm. You had better be worth it. What do you want?', c: [
+        { t: '30% more, or I walk.', fx: () => { startMission(); if ((fl().boss || 0) >= 0) { M.mult = 1.3; fl().boss = (fl().boss || 0) - 1; say('The Boss grumbles: payout +30%.', '#ffd23f'); } else { M.mult = 0.8; say('He sneers. You are in no position to ask: payout -20%.', '#ff9a9a'); } }, go: null },
+        { t: 'Fine, standard pay.', fx: () => { startMission(); }, go: null },
+        { t: 'Never mind.', go: 'offer' }] } } },
+    rusty: { who: 'Rusty', start: () => 'hi', n: {
+      hi: { t: () => ({ friend: 'Partner! Good to see you. Loot goes for top dollar here.', rival: 'You. Still alive? Prices are what they are.' })[fl().rusty] || 'Welcome to Rusty\'s. I buy stolen goods, no questions asked. $' + lootPrice() + ' a piece.', c: [
+        { t: () => 'Sell my loot ($' + lootPrice() + ' each).', fx: () => { doSell(); return false; } },
+        { t: 'Let us be partners. ($300)', req: () => !fl().rusty, fx: () => { if (!pay(300)) return false; fl().rusty = 'friend'; }, go: 'friend' },
+        { t: 'Your prices are robbery. I will go to the Harbor Gang.', req: () => !fl().rusty, fx: () => { fl().rusty = 'rival'; }, go: 'rival' },
+        BYE] },
+      friend: { t: 'Partners! I will pay $135 a piece from now on. And I hear things, friend.', c: [{ t: 'Good doing business.', go: 'hi' }] },
+      rival: { t: 'Then go. And do not expect $110 from me anymore: $85 a piece, take it or leave it.', c: [{ t: 'Whatever.', go: 'hi' }] } } },
+    kim: { who: 'Officer Kim', start: () => 'hi', n: {
+      hi: { t: () => fl().kimB ? 'Quiet day. Everything is under control, as far as I can see.' : 'Neon Bay PD. Keep your nose clean, citizen.', c: [
+        { t: 'Any advice?', fx: () => { say(pick(['Officer Kim: Cops only chase what they can see.', 'Officer Kim: Garage paint jobs wash away your wanted level.', 'Officer Kim: The safehouse is a great place to hide when it gets hot.', 'Officer Kim: Try the shooting range. Free ammo and easy cash.']), '#9ad0ff'); return false; } },
+        { t: 'Slip him an envelope. ($300)', req: () => !fl().kimB, fx: () => { if (!pay(300)) return false; fl().kimB = 1; }, go: 'bribed' },
+        { t: 'I know things about the Boss.', req: () => !fl().kimS, fx: () => { fl().kimS = 1; P.cash += 200; fl().boss = (fl().boss || 0) - 1; say('+$200 for the tip', '#7aff9a'); }, go: 'snitch' },
+        BYE] },
+      bribed: { t: '(He pockets the envelope.) I did not see a thing. Your heat will fade 50% faster, as long as I am on shift.', c: [{ t: 'Pleasure.', go: 'hi' }] },
+      snitch: { t: 'Interesting. Here is $200. We will keep this between us... but he will find out someone talked.', c: [{ t: 'Fine.', go: 'hi' }] } } },
+    lee: { who: 'Dr. Lee', start: () => 'hi', n: {
+      hi: { t: () => fl().lee ? 'You look strong as an ox. How can I help?' : 'Neon General. What seems to be the trouble?', c: [
+        { t: 'Patch me up. ($50)', fx: () => { doHeal(); return false; } },
+        { t: 'Vitamin shot. (+25 max HP forever, $200)', req: () => !fl().lee, fx: () => { if (!pay(200)) return false; fl().lee = 1; applyFlags(); P.hp = P.max; say('Max HP is now ' + P.max + '!', '#7affd2'); }, go: 'vit' },
+        { t: 'Heard any gossip?', go: 'gossip' }, BYE] },
+      vit: { t: '(A needle. A lollipop.) Do not tell the medical board. You will feel stronger already.', c: [{ t: 'Thanks, Doc.', go: 'hi' }] },
+      gossip: { t: 'Half my patients are bank guards. Also, the ranger up in the park does not like anyone with a wanted level. Befriend her and she will cover for you.', c: [{ t: 'Good to know.', go: 'hi' }] } } },
+    bob: { who: 'Bang Bob', start: () => 'hi', n: {
+      hi: { t: () => ({ fan: 'My favorite customer! Prices are 15% off, friend.', angry: 'Back to insult my guns? Prices are up 20%, pal.' })[fl().bob] || 'Bang & Co! Finest guns in Neon Bay. What can I get you?', c: [
+        { t: 'Show me your guns.', fx: () => { state = S.SHOP; shopMsg = ''; } },
+        { t: 'Let me buy you a drink. ($100)', req: () => !fl().bob, fx: () => { if (!pay(100)) return false; fl().bob = 'fan'; }, go: 'fan' },
+        { t: 'Your guns are junk.', req: () => !fl().bob, fx: () => { fl().bob = 'angry'; }, go: 'angry' }, BYE] },
+      fan: { t: 'Now THAT is service. From now on, 15% off for you!', c: [{ t: 'Cheers.', go: 'hi' }] },
+      angry: { t: 'Junk?! Get out of my sight. Nobody insults Bang Bob. Your prices just went up 20%.', c: [{ t: 'Whatever.', go: 'hi' }] } } },
+    pat: { who: 'Ranger Pat', start: () => 'hi', n: {
+      hi: { t: () => ({ friend: 'A friend of the forest! Welcome back.', foe: 'I am watching you. One wrong move and I radio the police.' })[fl().pat] || 'Welcome to Redwood National Park. Stay on the trails and the bears will leave you alone.', c: [
+        { t: 'Tell me about the park.', fx: () => { say(pick(['Ranger Pat: Fine park, quiet, almost no cops out here.', 'Ranger Pat: The lake is lovely. Please do not drive into it.']), '#9be09b'); return false; } },
+        { t: 'I will protect these woods.', req: () => !fl().pat, fx: () => { fl().pat = 'friend'; }, go: 'friend' },
+        { t: 'I am here to hunt bears.', req: () => !fl().pat, fx: () => { fl().pat = 'foe'; }, go: 'foe' }, BYE] },
+      friend: { t: 'Wonderful! In that case, I will look the other way. Your heat cools twice as fast in the park.', c: [{ t: 'Thanks.', go: 'hi' }] },
+      foe: { t: '...You had better not. I will call it in. Your heat lingers longer in the park now.', c: [{ t: 'Relax.', go: 'hi' }] } } },
+    prisoner: { who: 'Prisoner', start: () => fl().pris ? 'free' : 'hi', n: {
+      hi: { t: 'Psst. Hey. I got caught with a bag of jewels. The cops never found my stash. Post my bail and I will tell you where it is.', c: [
+        { t: 'Post his bail. ($300)', fx: () => { if (!pay(300)) return false; fl().pris = 1; for (let k = 0; k < 3; k++) addStack('loot'); say('You got 3 loot from the stash!', '#ffd23f'); }, go: 'thanks' },
+        { t: 'Not my problem.', go: null }] },
+      thanks: { t: 'You are a lifesaver! The stash was under a bench in the park. Take it all. (3 loot added to your backpack.)', c: [BYE] },
+      free: { t: '(He winks through the bars.) Thanks again, friend.', c: [BYE] } } } };
+  const talkNode = () => DLG[talk.id].n[talk.key], talkVal = v => typeof v === 'function' ? v() : v;
+  const talkChoices = () => talkNode().c.filter(c => !c.req || c.req());
+  const talkNpc = () => INT ? INT.npcs.find(n => n.proxy && Math.hypot(n.x - P.x, n.y - P.y) < 80) : null;
+  function openTalk(id) { const d = DLG[id]; const npc = INT && INT.npcs.find(n => n.talk === id || n.name === d.who); talk = { id, key: d.start(), who: d.who, look: npc ? { shirt: npc.shirt, hair: npc.hair, hat: npc.hat, badge: npc.badge, band: npc.band } : { shirt: '#888', hair: '#222' } }; state = S.TALK; hold = null; blip(560, 0.08, 'triangle', 0.04, 1.2); }
+  function chooseTalk(i) { if (state !== S.TALK) return; const c = talkChoices()[i]; if (!c) return; let go = c.go, r;
+    if (c.fx) r = c.fx(); if (r === false) return; if (state !== S.TALK) return; if (typeof go === 'function') go = go();
+    if (go === undefined) go = 'hi'; if (go === null || !DLG[talk.id].n[go]) { state = S.PLAY; talk = null; save(); } else talk.key = go; blip(620, 0.05, 'triangle', 0.04, 1.2); }
+  function drawTalk() {
+    ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(0, 0, W, H); const nd = talkNode(), ch = talkChoices(); ctx.font = '20px ' + FONT;
+    const words = talkVal(nd.t).split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln + w + ' '; if (ctx.measureText(t).width > 700 && ln) { lines.push(ln); ln = w + ' '; } else ln = t; } lines.push(ln);
+    const ph = 62 + lines.length * 26 + 10 + ch.length * 46 + 8, top = H - 14 - ph; rrect(30, top, W - 60, ph, 16, 'rgba(14,10,28,.96)', '#ffd23f', 3);
+    ctx.save(); ctx.translate(100, top + 100); ctx.scale(4.2, 4.2); drawPerson(0, 0, Math.PI / 2, { shirt: talk.look.shirt, skin: '#e8c39a', hair: talk.look.hair, hat: talk.look.hat, badge: talk.look.badge, band: talk.look.band, r: 10, walk: 0 }); ctx.restore();
+    label(talk.who, 180, top + 36, 22, '#ffd23f', 'left'); ctx.font = '20px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; lines.forEach((l, k) => ctx.fillText(l, 180, top + 66 + k * 26));
+    let y = top + 62 + lines.length * 26 + 14; ch.forEach((c, k) => { button((k + 1) + '. ' + talkVal(c.t), 180, y, 720, 38, () => chooseTalk(k), '#ffe3a8'); y += 46; });
+    label('Press 1-' + ch.length + ' or click · Esc to leave', W - 60, top - 8, 13, '#ccd', 'right');
   }
   function drawMetroTrain() {
     const tr = trainAt(), st = INT.stop, TW = 560, cx = (640 - TW) / 2; let x = null, open = false;
@@ -661,12 +779,12 @@
 
   // ------------------------------------------------------------------ crimes you can pull off (hold E): graffiti, break-ins, ATMs, robberies, chop shop
   const JOBDEF = { tag: { need: 2.2, label: 'Spray a tag' }, atm: { need: 2.6, label: 'Crack the ATM' }, burgle: { need: 4, label: 'Break in' } };
-  const TAGC = ['#ff4a8a', '#4ad0ff', '#ffd23f', '#7aff6a', '#c07aff'], IC = { jewel: { cash: 700, heat: 36, cd: 420, msg: 'The case is smashed! ALARM!' }, rob: { cash: 1200, heat: 58, cd: 600, msg: 'Cash in the bag! ALARM!' }, vault: { cash: 2200, heat: 36, cd: 600, loot: 2, msg: 'The vault is open! Grab it all!' }, painting: { cash: 450, heat: 14, cd: 420, msg: 'Nice painting. It fits under your coat.' }, jvault: { cash: 3000, heat: 58, cd: 600, loot: 3, msg: "Jacob's vault is open! RUN!" }, jpainting: { cash: 600, heat: 14, cd: 420, msg: 'Jacob will miss that painting.' } };
+  const TAGC = ['#ff4a8a', '#4ad0ff', '#ffd23f', '#7aff6a', '#c07aff'], IC = { jewel: { cash: 700, heat: 36, cd: 420, msg: 'The case is smashed! ALARM!' }, rob: { cash: 1200, heat: 58, cd: 600, msg: 'Cash in the bag! ALARM!' }, vault: { cash: 2200, heat: 36, cd: 600, loot: 2, msg: 'The vault is open! Grab it all!' }, painting: { cash: 450, heat: 14, cd: 420, msg: 'Nice painting. It fits under your coat.' }, jvault: { cash: 3000, heat: 58, cd: 600, loot: 3, msg: "Jacob's vault is open! RUN!" }, jpainting: { cash: 600, heat: 14, cd: 420, msg: 'Jacob will miss that painting.' }, bsafe: { cash: 2500, heat: 30, cd: 1e9, msg: "The Boss's safe is empty. He is going to be furious." } };
   let showMap = false, hold = null, crimeCd = {}, chopT = 0; const LOOT = 110;
   function onJob(type, n) { if (!M.run) return; const st = MISSIONS[M.idx].steps[M.step]; if (st && st.job === type) M.jobs += (n || 1); }
   function holdTarget() {
     if (P.veh || busted > 0 || trans) return null;
-    if (INT) { for (const sp of INT.def.spots) if (sp.hold && clock >= (crimeCd[sp.id] || 0) && Math.hypot(sp.x - P.x, sp.y - P.y) < sp.r) return { kind: 'int', id: sp.id, need: sp.hold, label: sp.label, ref: sp }; return null; }
+    if (INT) { for (const sp of INT.def.spots) if (sp.hold && clock >= (crimeCd[sp.id] || 0) && Math.hypot(sp.x - P.x, sp.y - P.y) < sp.r) return { kind: 'int', id: sp.id, need: sp.hold * (sp.id === 'jvault' && fl().jacob === 'enemy' ? 1.5 : 1), label: sp.label, ref: sp }; return null; }
     let best = null, bd = 44; for (const j of jobs) { if (clock < j.until) continue; const d = Math.hypot(j.x - P.x, j.y - P.y); if (d < bd) { bd = d; best = j; } }
     if (!best) return null; const jd = JOBDEF[best.type]; return { kind: 'job', id: best.type, need: jd.need * (best.rich ? 1.4 : 1), label: jd.label + (best.type === 'burgle' ? (best.rich ? ' (mansion)' : ' (house)') : ''), ref: best };
   }
@@ -686,7 +804,8 @@
         if (Math.random() < (J.rich ? 0.6 : 0.35)) { say('ALARM! A neighbor called the police.', '#ff8a8a'); addHeat(26, true); } else addHeat(8); }
       onJob(id);
     } else {
-      const d = IC[id]; crimeCd[id] = clock + d.cd; P.cash += d.cash; for (let k = 0; k < (d.loot || 0); k++) addStack('loot'); floater(P.x, P.y - 18, '+$' + d.cash, '#7aff9a'); say(d.msg, '#ffd23f'); addHeat(d.heat, true); shake = 8; blip(300, 0.4, 'sawtooth', 0.05, 1.5); onJob(id);
+      const d = icFor(id); crimeCd[id] = clock + d.cd; P.cash += d.cash; for (let k = 0; k < (d.loot || 0); k++) addStack('loot'); floater(P.x, P.y - 18, '+$' + d.cash, '#7aff9a'); say(d.msg, '#ffd23f'); addHeat(d.heat, true); shake = 8; blip(300, 0.4, 'sawtooth', 0.05, 1.5); onJob(id);
+      if (id === 'bsafe') { const f = fl(); f.safeDone = 1; f.rev = 1; f.revAt = M.run ? M.idx + 1 : M.idx; syncRevenge(); applyFlags(); }
     }
   }
   function chopCheck(dt) {
@@ -722,14 +841,14 @@
   const INTERIORS = {
     gun: { name: 'BANG & CO', w: 640, h: 440, floor: ['#8a6a4a', '#7e5f42'], wall: '#3a2a20', door: { x: 320, y: 420 },
       solids: [{ x: 190, y: 100, w: 260, h: 36, kind: 'counter' }, { x: 30, y: 12, w: 580, h: 24, kind: 'rack' }, { x: 80, y: 250, w: 100, h: 46, kind: 'case' }, { x: 460, y: 250, w: 100, h: 46, kind: 'case' }, { x: 270, y: 310, w: 100, h: 46, kind: 'case' }, { x: 12, y: 110, w: 24, h: 200, kind: 'shelf' }, { x: 604, y: 110, w: 24, h: 200, kind: 'shelf' }],
-      npcs: [{ x: 320, y: 70, shirt: '#d9863a', hat: '#222', name: 'Bang Bob' }], spots: [{ x: 320, y: 170, r: 46, id: 'shop', label: 'Shop for guns' }] },
+      npcs: [{ x: 320, y: 70, shirt: '#d9863a', hat: '#222', name: 'Bang Bob' }], spots: [{ x: 320, y: 170, r: 46, id: 'shop', label: 'Talk to Bang Bob' }] },
     hospital: { name: 'NEON GENERAL HOSPITAL', w: 640, h: 460, floor: ['#e6eef2', '#d8e4ea'], wall: '#7a9aa8', door: { x: 320, y: 440 },
       solids: [{ x: 190, y: 110, w: 260, h: 34, kind: 'desk' }, { x: 40, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 150, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 416, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 526, y: 250, w: 74, h: 46, kind: 'bed' }, { x: 24, y: 24, w: 34, h: 34, kind: 'plant' }, { x: 582, y: 24, w: 34, h: 34, kind: 'plant' }, { x: 300, y: 330, w: 40, h: 40, kind: 'plant' }],
-      npcs: [{ x: 320, y: 80, shirt: '#ffffff', hair: '#5a3a1e', name: 'Dr. Lee' }], spots: [{ x: 320, y: 178, r: 46, id: 'heal', label: 'Get patched up ($50)' }] },
+      npcs: [{ x: 320, y: 80, shirt: '#ffffff', hair: '#5a3a1e', name: 'Dr. Lee' }], spots: [{ x: 320, y: 178, r: 46, id: 'heal', label: 'Talk to Dr. Lee' }] },
     police: { name: 'NEON BAY POLICE HQ', w: 720, h: 480, floor: ['#9ea6b6', '#929aac'], wall: '#2a3350', door: { x: 360, y: 460 },
       solids: [{ x: 240, y: 130, w: 230, h: 34, kind: 'desk' }, { x: 540, y: 40, w: 160, h: 170, kind: 'cell' }, { x: 40, y: 20, w: 60, h: 14, kind: 'poster' }, { x: 130, y: 20, w: 60, h: 14, kind: 'poster' }, { x: 24, y: 130, w: 40, h: 40, kind: 'plant' }, { x: 330, y: 330, w: 70, h: 30, kind: 'bench' }, { x: 480, y: 330, w: 70, h: 30, kind: 'bench' }],
-      lane: { x: 30, y: 300, w: 290, h: 150 }, npcs: [{ x: 355, y: 95, shirt: '#2f5fb0', hat: '#1f3f8a', badge: true, name: 'Officer Kim' }, { x: 620, y: 150, shirt: '#d9702e', band: '#222', name: 'Prisoner' }],
-      spots: [{ x: 355, y: 200, r: 44, id: 'tips', label: 'Chat with the officer' }, { x: 160, y: 250, r: 46, id: 'range', label: 'Shooting range ($10)' }] },
+      lane: { x: 30, y: 300, w: 290, h: 150 }, npcs: [{ x: 355, y: 95, shirt: '#2f5fb0', hat: '#1f3f8a', badge: true, name: 'Officer Kim' }, { x: 620, y: 150, shirt: '#d9702e', band: '#222', name: 'Prisoner', talk: 'prisoner', proxy: 1 }],
+      spots: [{ x: 355, y: 200, r: 44, id: 'tips', label: 'Talk to Officer Kim' }, { x: 160, y: 250, r: 46, id: 'range', label: 'Shooting range ($10)' }] },
     safe: { name: 'YOUR SAFEHOUSE', w: 560, h: 400, floor: ['#8a7098', '#7e6590'], wall: '#3a2a50', door: { x: 280, y: 380 },
       solids: [{ x: 30, y: 40, w: 96, h: 58, kind: 'bed', col: '#b98aff' }, { x: 250, y: 56, w: 130, h: 46, kind: 'sofa' }, { x: 275, y: 14, w: 80, h: 16, kind: 'tv' }, { x: 430, y: 30, w: 110, h: 42, kind: 'counter' }, { x: 230, y: 230, w: 80, h: 56, kind: 'table' }, { x: 480, y: 200, w: 54, h: 110, kind: 'wardrobe' }],
       npcs: [], spots: [{ x: 90, y: 138, r: 44, id: 'sleep', label: 'Sleep & save game' }, { x: 436, y: 255, r: 44, id: 'outfit', label: 'Change outfit (free)' }] },
@@ -738,16 +857,16 @@
       npcs: [{ x: 320, y: 92, shirt: '#2a4a7a', hair: '#222', name: 'Teller' }, { x: 440, y: 92, shirt: '#7a2a4a', hair: '#c9a14a', name: 'Teller' }, { x: 120, y: 160, shirt: '#333', hat: '#222', name: 'Guard' }], spots: [{ x: 380, y: 200, r: 50, id: 'bank', label: 'Bank: deposit / withdraw' }, { x: 520, y: 200, r: 44, id: 'rob', hold: 5, label: 'Hold up the teller' }] },
     fence: { name: "RUSTY'S PAWN", w: 560, h: 380, floor: ['#9a8a6a', '#8e7e5e'], wall: '#3a2e20', door: { x: 280, y: 360 },
       solids: [{ x: 150, y: 80, w: 260, h: 36, kind: 'counter' }, { x: 24, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 512, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 70, y: 240, w: 90, h: 40, kind: 'case' }, { x: 400, y: 240, w: 90, h: 40, kind: 'case' }],
-      npcs: [{ x: 280, y: 54, shirt: '#7a5a2a', hat: '#222', name: 'Rusty' }], spots: [{ x: 280, y: 160, r: 46, id: 'sell', label: 'Sell loot ($110 each)' }] },
+      npcs: [{ x: 280, y: 54, shirt: '#7a5a2a', hat: '#222', name: 'Rusty' }], spots: [{ x: 280, y: 160, r: 46, id: 'sell', label: 'Talk to Rusty' }] },
     ranger: { name: 'RANGER STATION', w: 520, h: 360, floor: ['#a98a5a', '#9c7e50'], wall: '#3a2a18', door: { x: 260, y: 340 },
       solids: [{ x: 150, y: 70, w: 220, h: 34, kind: 'counter' }, { x: 24, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 472, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 90, y: 230, w: 90, h: 30, kind: 'bench' }, { x: 340, y: 230, w: 90, h: 30, kind: 'bench' }],
-      npcs: [{ x: 260, y: 46, shirt: '#3a7a3a', hat: '#6a4a22', name: 'Ranger Pat' }], spots: [{ x: 260, y: 150, r: 46, id: 'rtips', label: 'Chat with the ranger' }] },
+      npcs: [{ x: 260, y: 46, shirt: '#3a7a3a', hat: '#6a4a22', name: 'Ranger Pat' }], spots: [{ x: 260, y: 150, r: 46, id: 'rtips', label: 'Talk to Ranger Pat' }] },
     tower: { name: 'SKYLINE TOWER: THE BOSS', w: 720, h: 480, floor: ['#3a3f58', '#343950'], wall: '#14182a', door: { x: 360, y: 460 },
       solids: [{ x: 250, y: 110, w: 220, h: 46, kind: 'desk' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 660, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 60, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 510, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 310, y: 290, w: 100, h: 70, kind: 'table' }],
       npcs: [{ x: 360, y: 82, shirt: '#1a1a1a', hair: '#bbbbbb', hat: '#111', name: 'The Boss' }], spots: [{ x: 360, y: 200, r: 50, id: 'boss', label: 'Talk to the Boss' }] },
     jacob: { name: "JACOB'S MANSION", w: 800, h: 560, floor: ['#e2d3b8', '#d6c7aa'], wall: '#5a4a30', door: { x: 400, y: 540 },
       solids: [{ x: 330, y: 14, w: 140, h: 44, kind: 'vault' }, { x: 60, y: 14, w: 90, h: 14, kind: 'poster' }, { x: 620, y: 40, w: 120, h: 60, kind: 'bed', col: '#8a2a2a' }, { x: 140, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 510, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 350, y: 260, w: 100, h: 70, kind: 'table' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 24, y: 490, w: 36, h: 36, kind: 'plant' }, { x: 740, y: 490, w: 36, h: 36, kind: 'plant' }],
-      npcs: [{ x: 680, y: 130, shirt: '#7a4a2a', hair: '#5a3a1e', name: 'Jacob (asleep)' }], spots: [{ x: 400, y: 110, r: 46, id: 'jvault', hold: 6, label: "Crack Jacob's vault" }, { x: 105, y: 70, r: 40, id: 'jpainting', hold: 3, label: 'Steal the painting' }] },
+      npcs: [{ x: 680, y: 130, shirt: '#7a4a2a', hair: '#5a3a1e', name: 'Jacob', talk: 'jacob', proxy: 1 }], spots: [{ x: 400, y: 110, r: 46, id: 'jvault', hold: 6, label: "Crack Jacob's vault" }, { x: 105, y: 70, r: 40, id: 'jpainting', hold: 3, label: 'Steal the painting' }] },
     metro: { name: 'NEON METRO STATION', w: 640, h: 380, floor: ['#b8bcc8', '#aeb2c0'], wall: '#2a3350', door: { x: 320, y: 360 },
       solids: [{ x: 0, y: 0, w: 640, h: 110, kind: 'track' }, { x: 80, y: 240, w: 110, h: 30, kind: 'bench' }, { x: 450, y: 240, w: 110, h: 30, kind: 'bench' }, { x: 140, y: 150, w: 30, h: 30, kind: 'plant' }, { x: 470, y: 150, w: 30, h: 30, kind: 'plant' }],
       npcs: [{ x: 200, y: 200, shirt: '#3ac9c9', hair: '#222', wander: 1 }, { x: 430, y: 190, shirt: '#ffd23f', hair: '#5a3a1e', wander: 1 }], spots: [{ x: 320, y: 142, r: 62, id: 'board', label: 'Board the train' }] },
@@ -772,7 +891,8 @@
   const intSpot = () => { if (!INT) return null; for (const s of INT.def.spots) if (Math.hypot(s.x - P.x, s.y - P.y) < s.r) return s; const d = INT.def.door; if (Math.hypot(d.x - P.x, d.y - 8 - P.y) < 44) return { id: 'leave', label: 'Leave', x: d.x, y: d.y - 8, r: 44 }; return null; };
   function interiorAct() {
     if (trans) return;
-    const s = intSpot(); if (!s) return;
+    const s = intSpot(), tn = talkNpc(); if (tn && !(s && s.hold)) { openTalk(tn.talk); return; } if (!s) return;
+    if (TALKSPOT[s.id]) { openTalk(TALKSPOT[s.id]); return; }
     if (s.id === 'leave') exitInterior();
     else if (s.id === 'shop') { state = S.SHOP; shopMsg = ''; }
     else if (s.id === 'board') boardTrain(); else if (s.id === 'doors') leaveTrain(); else if (s.id === 'boss') bossTalk();
@@ -1056,7 +1176,7 @@ if (!HWY) {
   }
   function wrap(t, x, y, mw, lh) { const words = t.split(' '); let line = ''; for (const w of words) { const test = line + w + ' '; if (ctx.measureText(test).width > mw && line) { ctx.fillText(line, x, y); line = w + ' '; y += lh; } else line = test; } ctx.fillText(line, x, y); }
   function promptText() {
-    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(); if (!sp) return ''; if (sp.id === 'board') { const tr = trainAt(); return tr.at === INT.stop ? K + ': Board the train ($' + TFARE + ', leaves in ' + Math.ceil(tr.dwell) + 's)' : 'Waiting... next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's'; } if (sp.id === 'doors') { const tr = trainAt(); return tr.at >= 0 ? K + ': Get off at ' + STOPN[tr.at] : 'Doors closed. Next stop: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'; } if (sp.hold) return clock < (crimeCd[sp.id] || 0) ? 'Already cleaned out. Come back later.' : 'HOLD ' + K + ': ' + sp.label; return K + ': ' + sp.label; }
+    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(), tn = talkNpc(); if (tn && !(sp && sp.hold)) return K + ': Talk to ' + tn.name; if (!sp) return ''; if (sp.id === 'board') { const tr = trainAt(); return tr.at === INT.stop ? K + ': Board the train ($' + TFARE + ', leaves in ' + Math.ceil(tr.dwell) + 's)' : 'Waiting... next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's'; } if (sp.id === 'doors') { const tr = trainAt(); return tr.at >= 0 ? K + ': Get off at ' + STOPN[tr.at] : 'Doors closed. Next stop: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'; } if (sp.hold) return clock < (crimeCd[sp.id] || 0) ? 'Already cleaned out. Come back later.' : 'HOLD ' + K + ': ' + sp.label; return K + ': ' + sp.label; }
     if (P.veh) { const z2 = nearZone(); return z2 && z2.id === 'chop' ? 'Chop shop: slow down inside the ring' : ''; }
     const jt = holdTarget(); if (jt) return 'HOLD ' + K + ': ' + jt.label;
     const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'station') return K + ': Metro (ride to another district, $' + FARE + ')'; if (z.id === 'ramp') return 'Highway: drive a car in here'; if (z.id === 'garage') return 'Drive a car in here!'; if (z.id === 'chop') return 'Drive a stolen car in here for cash'; }
@@ -1089,12 +1209,12 @@ if (!HWY) {
     const row = (i, w, y) => {
       rrect(110, y, 740, 56, 12, 'rgba(255,255,255,.08)', w.col, 2); ctx.save(); ctx.translate(160, y + 28); ctx.scale(2, 2); drawWeaponShape(i - 1); ctx.restore(); label(w.n, 230, y + 25, 21, '#fff', 'left'); const st = P.wp[i];
       label(st.own ? 'In your backpack · ' + st.ammo + ' / ' + w.max + ' rounds' : 'Takes 1 backpack slot', 230, y + 45, 13, '#bbc', 'left');
-      if (!st.own) button('BUY $' + w.price, 640, y + 6, 190, 44, () => { if (bagFree() < 0) shopMsg = 'Backpack is full!'; else if (P.cash >= w.price) { P.cash -= w.price; addGunToBag(i); st.ammo = w.pack * 2; P.w = i; shopMsg = w.n + ' bought!'; blip(700, 0.15, 'triangle', 0.06, 1.5); } else { shopMsg = 'Not enough cash.'; blip(180, 0.15, 'square', 0.05, 0.6); } }, P.cash >= w.price && bagFree() >= 0 ? '#7aff9a' : '#aaa');
-      else button('+' + w.pack + ' AMMO $' + w.packPrice, 600, y + 6, 230, 44, () => { if (st.ammo >= w.max) shopMsg = 'Already full.'; else if (P.cash >= w.packPrice) { P.cash -= w.packPrice; st.ammo = Math.min(w.max, st.ammo + w.pack); shopMsg = 'Ammo loaded.'; blip(500, 0.1, 'triangle', 0.05, 1.3); } else shopMsg = 'Not enough cash.'; }, P.cash >= w.packPrice ? '#ffd23f' : '#aaa');
+      if (!st.own) button('BUY $' + pm(w.price), 640, y + 6, 190, 44, () => { if (bagFree() < 0) shopMsg = 'Backpack is full!'; else if (P.cash >= pm(w.price)) { P.cash -= pm(w.price); addGunToBag(i); st.ammo = w.pack * 2; P.w = i; shopMsg = w.n + ' bought!'; blip(700, 0.15, 'triangle', 0.06, 1.5); } else { shopMsg = 'Not enough cash.'; blip(180, 0.15, 'square', 0.05, 0.6); } }, P.cash >= pm(w.price) && bagFree() >= 0 ? '#7aff9a' : '#aaa');
+      else button('+' + w.pack + ' AMMO $' + pm(w.packPrice), 600, y + 6, 230, 44, () => { if (st.ammo >= w.max) shopMsg = 'Already full.'; else if (P.cash >= pm(w.packPrice)) { P.cash -= pm(w.packPrice); st.ammo = Math.min(w.max, st.ammo + w.pack); shopMsg = 'Ammo loaded.'; blip(500, 0.1, 'triangle', 0.05, 1.3); } else shopMsg = 'Not enough cash.'; }, P.cash >= pm(w.packPrice) ? '#ffd23f' : '#aaa');
     };
     for (let i = 1; i < 5; i++) row(i, WEAPONS[i], 112 + (i - 1) * 62);
     const stack = (t, name, price, y, col, msg) => { rrect(110, y, 740, 56, 12, 'rgba(255,255,255,.08)', col, 2); label(name, 140, y + 25, 21, '#fff', 'left'); label('Stacks up to 5 per slot · use it with its number key', 140, y + 45, 13, '#bbc', 'left'); button('BUY $' + price, 640, y + 6, 190, 44, () => { if (P.cash < price) shopMsg = 'Not enough cash.'; else if (!addStack(t)) shopMsg = 'Backpack is full!'; else { P.cash -= price; shopMsg = msg; blip(600, 0.12, 'sine', 0.05, 1.5); } }, P.cash >= price ? col : '#aaa'); };
-    stack('med', 'Medkit (+45 HP)', 60, 112 + 4 * 62, '#ff8aa0', 'Medkit in your backpack.'); stack('armor', 'Armor Vest (+50 armor)', 150, 112 + 5 * 62, '#6ab0ff', 'Armor vest in your backpack.');
+    stack('med', 'Medkit (+45 HP)', pm(60), 112 + 4 * 62, '#ff8aa0', 'Medkit in your backpack.'); stack('armor', 'Armor Vest (+50 armor)', pm(150), 112 + 5 * 62, '#6ab0ff', 'Armor vest in your backpack.');
     label(shopMsg, W / 2, 566, 18, '#ffd23f'); button('DONE', W / 2 - 90, 580, 180, 44, () => { state = S.PLAY; }, '#ff8a5a');
   }
   function drawPause() { ctx.fillStyle = 'rgba(8,6,20,.7)'; ctx.fillRect(0, 0, W, H); label('PAUSED', W / 2, 230, 64, '#ffd23f'); button('RESUME', W / 2 - 120, 270, 240, 52, () => { state = S.PLAY; }, '#ffcc33'); button('SAVE & QUIT', W / 2 - 120, 336, 240, 52, () => { save(); state = S.MENU; }, '#ff8a5a'); }
@@ -1135,7 +1255,7 @@ if (!HWY) {
   }
   function draw() {
     buttons = [];
-    if (state === S.MENU) drawMenu(); else { if (INT) drawInterior(); else drawScene(); drawHUD(); drawHold(); drawTouch(); if (showMap && !INT) drawFullMap(); if (state === S.SHOP) drawShop(); else if (state === S.BANK) drawBank(); else if (state === S.TRAIN) drawTrain(); else if (state === S.PAUSE) drawPause(); if (trans) drawTrans(); }
+    if (state === S.MENU) drawMenu(); else { if (INT) drawInterior(); else drawScene(); drawHUD(); drawHold(); drawTouch(); if (showMap && !INT) drawFullMap(); if (state === S.SHOP) drawShop(); else if (state === S.BANK) drawBank(); else if (state === S.TRAIN) drawTrain(); else if (state === S.TALK) drawTalk(); else if (state === S.PAUSE) drawPause(); if (trans) drawTrans(); }
   }
   let last = performance.now(), menuT = 0;
   function frame(now) {
@@ -1156,6 +1276,7 @@ if (!HWY) {
     if (ev.code === 'KeyN') muted = !muted; if (ev.code === 'KeyM' && state === S.PLAY && !INT) { showMap = !showMap; ev.preventDefault(); } else if (ev.code === 'Escape' && showMap) showMap = false;
     if (state === S.MENU && (ev.code === 'Enter')) startGame(false);
     else if (state === S.PLAY) { if (ev.code === 'KeyE') inp.act = true; else if (ev.code === 'KeyQ') P.swap = 1; else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') inp.pick = +ev.code.slice(5) - 1; else if (ev.code === 'Digit0') inp.pick = 99; else if (ev.code === 'KeyP' || ev.code === 'Escape') { state = S.PAUSE; engine(false, 0); } }
+    else if (state === S.TALK) { if (ev.code === 'Escape') { state = S.PLAY; talk = null; } else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') chooseTalk(+ev.code.slice(5) - 1); }
     else if (state === S.PAUSE && (ev.code === 'KeyP' || ev.code === 'Escape')) state = S.PLAY;
     else if ((state === S.SHOP || state === S.BANK || state === S.TRAIN) && (ev.code === 'Escape' || ev.code === 'KeyE')) state = S.PLAY;
   });
@@ -1189,5 +1310,5 @@ if (!HWY) {
   // ------------------------------------------------------------------ boot
   for (const id in DISTS) WORLDS[id] = buildWorld(id); useDistrict('downtown'); buildMissions(); freshPlayer(); P.x = cam.x = 700; P.y = cam.y = 5 * B;
   requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.__w = { trainAt, STOPS, boardTrain, leaveTrain, bossTalk, setClock: v => { clock = v; }, startMission, spawnCop, clock: () => clock, enterCar: enterCar, useDistrict, arrive, enterHighway, leaveHighway, WORLDS, DISTS, DIST: () => DIST, trans: () => trans, jobs: () => jobs, dims: () => [NX, NY, WORLD, WORLDY], rideTo, openTrain, INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, NX: () => NX, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
+  if (location.hash === '#debug') window.__w = { openTalk, chooseTalk, talkChoices, flags: () => P.flags, talkState: () => talk, trainAt, STOPS, boardTrain, leaveTrain, bossTalk, setClock: v => { clock = v; }, startMission, spawnCop, clock: () => clock, enterCar: enterCar, useDistrict, arrive, enterHighway, leaveHighway, WORLDS, DISTS, DIST: () => DIST, trans: () => trans, jobs: () => jobs, dims: () => [NX, NY, WORLD, WORLDY], rideTo, openTrain, INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, NX: () => NX, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
 })();
