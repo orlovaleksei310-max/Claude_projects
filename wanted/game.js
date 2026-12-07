@@ -27,7 +27,7 @@
   const B = 320, R = 88, INS = 20, LANE = 22;
   let NX = 10, NY = 10, WORLD = 3200, WORLDY = 3200, HWY = false, DIST = null;   // the district you are in (each district is its own grid of blocks)
   // Four districts, far apart: you reach them by Metro (fast, $25) or by driving a long highway. Each district is its own grid of blocks.
-  const HW = { hw1: { a: 'downtown', b: 'grove' }, hw2: { a: 'downtown', b: 'harbor' }, hw3: { a: 'downtown', b: 'heights' }, hw4: { a: 'downtown', b: 'country' } };
+  const HW = { hw1: { a: 'downtown', b: 'grove' }, hw2: { a: 'downtown', b: 'harbor' }, hw3: { a: 'downtown', b: 'heights' }, hw4: { a: 'downtown', b: 'country' }, hw5: { a: 'pinecrest', b: 'park' } };
   const harborWater = []; for (let i = 0; i < 8; i++) for (let j = 6; j < 8; j++) harborWater.push(i + ',' + j);
   const DISTS = {
     downtown: { name: 'Downtown Neon Bay', N: 10, seed: 7, mix: [['bld', 0.6], ['park', 0.12], ['plaza', 0.11], ['lot', 0.17]], tags: 0.35, atms: 0.14,
@@ -39,8 +39,11 @@
       special: { '3,2': 'station', '5,3': 'fence', '1,3': 'chop', '4,5': 'dock' }, water: harborWater, ramps: [{ hw: 'hw2', x: 4 * B, y: 70, dx: 0, dy: 1 }] },
     heights: { name: 'Hillcrest Heights', N: 8, seed: 45, mix: [['estate', 0.62], ['park', 0.22], ['plaza', 0.08], ['bld', 0.08]], tags: 0, atms: 0,
       special: { '3,3': 'station', '4,4': 'manor' }, ramps: [{ hw: 'hw3', x: 4 * B, y: 8 * B - 70, dx: 0, dy: -1 }] },
-    country: { name: 'Willow Creek Countryside', N: 8, seed: 57, mix: [['farm', 0.5], ['forest', 0.32], ['park', 0.18]], tags: 0, atms: 0, special: { '4,4': 'jacob' }, ramps: [{ hw: 'hw4', x: 8 * B - 70, y: 4 * B, dx: -1, dy: 0 }] },
-    hw4: { name: 'Highway to Willow Creek', hwy: true, NX: 24, NY: 2, seed: 104 },
+    country: { name: 'Willow Creek Countryside', N: 8, seed: 57, mix: [['farm', 0.5], ['forest', 0.32], ['park', 0.18]], tags: 0, atms: 0, special: {}, ramps: [{ hw: 'hw4', x: 8 * B - 70, y: 4 * B, dx: -1, dy: 0 }] },
+    pinecrest: { name: 'Pinecrest Estates', N: 8, seed: 63, mix: [['estate', 0.6], ['park', 0.25], ['plaza', 0.05], ['bld', 0.1]], tags: 0, atms: 0, special: { '4,4': 'jacob' }, ramps: [{ hw: 'hw4', exit: true, name: 'Back to the highway', x: 2 * B, y: 8 * B - 70, dx: 0, dy: -1 }, { hw: 'hw5', x: 6 * B, y: 70, dx: 0, dy: 1 }] },
+    park: { name: 'Redwood National Park', N: 8, seed: 77, mix: [['forest', 0.62], ['park', 0.38]], tags: 0, atms: 0, special: { '1,2': 'ranger' }, water: ['3,4', '4,4', '3,5', '4,5', '5,4'], ramps: [{ hw: 'hw5', x: 70, y: 4 * B, dx: 1, dy: 0 }] },
+    hw5: { name: 'Park Road to Redwood National Park', hwy: true, NX: 14, NY: 2, seed: 105, scenic: true },
+    hw4: { name: 'Highway to Willow Creek', hwy: true, NX: 24, NY: 2, seed: 104, exits: [{ x: 12 * B, to: 'pinecrest' }] },
     hw1: { name: 'Highway to Maple Grove', hwy: true, NX: 24, NY: 2, seed: 101 }, hw2: { name: 'Highway to Port Rusty', hwy: true, NX: 24, NY: 2, seed: 102 }, hw3: { name: 'Highway to Hillcrest Heights', hwy: true, NX: 24, NY: 2, seed: 103 }
   };
   const WORLDS = {}; let trans = null, rampCd = 0, clock = 0;
@@ -64,7 +67,7 @@
       const addB = (x, y, w, h, col, lv, extra) => { const s = Object.assign({ x, y, w, h, kind: 'bld', col, lv, sd: rng() }, extra || {}); c.solids.push(s); return s; };
       if (c.type === 'water') c.solids.push({ x: c.x, y: c.y, w: c.w, h: c.h, kind: 'water' });
       else if (c.type === 'bld') {
-        if (c.special) { addB(ix, iy, iw, ih, { police: '#4a6fa5', hospital: '#e8eef2', gun: '#d9863a', safe: '#8a5fb5', garage: '#3fa58a', station: '#4a8fa8', fence: '#8a7a5a', manor: '#e0d2b4', chop: '#b5583a', tower: '#35456b', jacob: '#d8c6a4' }[c.special], c.special === 'tower' ? 7 : 2, { big: true, sign: c.special }); }
+        if (c.special) { addB(ix, iy, iw, ih, { police: '#4a6fa5', hospital: '#e8eef2', gun: '#d9863a', safe: '#8a5fb5', garage: '#3fa58a', station: '#4a8fa8', fence: '#8a7a5a', manor: '#e0d2b4', chop: '#b5583a', tower: '#35456b', jacob: '#d8c6a4', ranger: '#7a5a32' }[c.special], c.special === 'tower' ? 7 : 2, { big: true, sign: c.special }); }
         else { const lay = Math.floor(rng() * 4), g = 10, col = () => BCOL[Math.floor(rng() * BCOL.length)];
           if (lay === 0) addB(ix, iy, iw, ih, col(), 1 + Math.floor(rng() * 3));
           else if (lay === 1) { const w1 = Math.floor(iw * rr(0.4, 0.6)); addB(ix, iy, w1 - g / 2, ih, col(), 1 + Math.floor(rng() * 3)); addB(ix + w1 + g / 2, iy, iw - w1 - g / 2, ih, col(), 1 + Math.floor(rng() * 3)); }
@@ -89,7 +92,7 @@
       } else if (c.type === 'forest') {
         for (let k = 0; k < 16; k++) { const tx = ix + 10 + rng() * (iw - 20), ty = iy + 10 + rng() * (ih - 20); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 16 + rng() * 14 }); }
       } else if (c.type === 'wild') {
-        const n = 3 + Math.floor(rng() * 4); for (let k = 0; k < n; k++) { const tx = c.x + 24 + rng() * (c.w - 48), ty = c.y + 24 + rng() * (c.h - 48); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 16 + rng() * 12 }); }
+        const n = (cfg.scenic ? 8 : 3) + Math.floor(rng() * 4); for (let k = 0; k < n; k++) { const tx = c.x + 24 + rng() * (c.w - 48), ty = c.y + 24 + rng() * (c.h - 48); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 16 + rng() * 12 }); }
       } else if (c.type === 'park') {
         const n = 7 + Math.floor(rng() * 4); for (let k = 0; k < n; k++) { const tx = ix + 14 + rng() * (iw - 28), ty = iy + 14 + rng() * (ih - 28); if (Math.abs(tx - cx) < 22 || Math.abs(ty - cy) < 22) continue; c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 22 + rng() * 10 }); }
         if (rng() < 0.5) c.solids.push({ x: cx - 40, y: cy - 30, w: 80, h: 60, kind: 'pond' });
@@ -108,10 +111,11 @@
       // overlapping crates / trees (placed at random) get culled so nothing is drawn on top of a building
       c.solids = c.solids.filter((s, k) => k === 0 || s.kind === 'bld' || s.kind === 'water' || !c.solids.some((o, m) => m < k && (o.kind === 'bld' || o.kind === 'pond' || o.kind === 'fountain') && s.x < o.x + o.w + 6 && s.x + s.w > o.x - 6 && s.y < o.y + o.h + 6 && s.y + s.h > o.y - 6));
       if (!HWY && (c.type === 'bld' || c.type === 'ware') && !c.special) for (const s of c.solids) if (s.kind === 'bld' && Math.abs(s.y + s.h - (iy + ih)) < 1.5) { const q = rng(); if (q < (cfg.atms || 0)) jobs.push({ type: 'atm', x: s.x + Math.min(24, s.w / 3), y: s.y + s.h + 13, until: 0 }); else if (q < (cfg.atms || 0) + (cfg.tags || 0)) jobs.push({ type: 'tag', x: s.x + s.w * (0.3 + rng() * 0.4), y: s.y + s.h + 13, until: 0, col: Math.floor(rng() * 5) }); }
+      if (HWY && cfg.exits) for (const ex of cfg.exits) c.solids = c.solids.filter(q => (q.x + q.w < ex.x - 80 - (q.r || 0) || q.x > ex.x + 80 + (q.r || 0) || q.y + q.h < B + R / 2) && !(q.y < B && q.x + q.w > ex.x - 400 && q.x < ex.x - 80));
       cells[i][j] = c;
-      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, x: zx, y: zy, r: c.special === 'chop' ? 54 : 42, name: { police: 'Police HQ', hospital: 'Neon General', gun: 'BANG & CO', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks', station: 'Metro Station', fence: "Rusty's Pawn", chop: 'Chop Shop', manor: 'Hillcrest Manor', tower: 'Skyline Tower', jacob: "Jacob's Mansion" }[c.special], col: { police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff', station: '#6fd0ff', fence: '#c9a46a', chop: '#ff7a4a', manor: '#f0e0b0', tower: '#ff8a8a', jacob: '#ffd0a0' }[c.special] }); }
+      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, x: zx, y: zy, r: c.special === 'chop' ? 54 : 42, name: { police: 'Police HQ', hospital: 'Neon General', gun: 'BANG & CO', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks', station: 'Metro Station', fence: "Rusty's Pawn", chop: 'Chop Shop', manor: 'Hillcrest Manor', tower: 'Skyline Tower', jacob: "Jacob's Mansion", ranger: 'Ranger Station' }[c.special], col: { police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff', station: '#6fd0ff', fence: '#c9a46a', chop: '#ff7a4a', manor: '#f0e0b0', tower: '#ff8a8a', jacob: '#ffd0a0', ranger: '#9be09b' }[c.special] }); }
     } }
-    for (const rp of cfg.ramps || []) { const h = HW[rp.hw], other = id === h.a ? h.b : h.a; zones.push({ id: 'ramp', hw: rp.hw, x: rp.x, y: rp.y, dx: rp.dx, dy: rp.dy, r: 66, name: 'Highway to ' + DISTS[other].name, col: '#ffd23f' }); }
+    for (const rp of cfg.ramps || []) { const h = HW[rp.hw], other = id === h.a ? h.b : h.a; zones.push({ id: 'ramp', hw: rp.hw, exit: !!rp.exit, x: rp.x, y: rp.y, dx: rp.dx, dy: rp.dy, r: 66, name: rp.name || ((rp.hw === 'hw5' ? 'Road to ' : 'Highway to ') + DISTS[other].name), col: '#ffd23f' }); }
     jobs = jobs.filter(j => !pointSolid(j.x, j.y) && !pointSolid(j.x, j.y - 5));
     return { id, name: cfg.name, NX, NY, hwy: HWY, cells, zones, jobs };
   }
@@ -461,9 +465,10 @@
     const tw = Z('downtown', 'tower');
     MISSIONS.push({ name: "JACOB'S MANSION", d: 'downtown', start: tw, reward: 3000, steps: [
       { say: 'BOSS: Welcome to my tower, rookie. All you have is your fists, so listen close. A man called Jacob owns a mansion out in the countryside. Rich, careless, and in my way.' },
-      { say: 'BOSS: Take a car (just steal one) and drive the highway out of town to the west. No train goes out there. Rob Jacob, then run. Do not come back with the cops behind you.' },
-      { travel: 'country', how: 'highway only, west edge of Downtown', text: 'Drive the highway to the countryside' },
-      { job: 'jvault', n: 1, d: 'country', at: 'jacob', text: "Rob Jacob's mansion: crack the vault inside" },
+      { say: 'BOSS: Take a car (just steal one) and drive the highway out of town to the west. Halfway down, take the exit toward the national park. Jacob lives in the rich neighborhood on the way. No train goes there.' },
+      { say: 'BOSS: Rob Jacob, then run. Do not come back with the cops behind you.' },
+      { travel: 'pinecrest', how: 'highway west of Downtown, then the Pinecrest exit', text: 'Drive to Pinecrest Estates' },
+      { job: 'jvault', n: 1, d: 'pinecrest', at: 'jacob', text: "Rob Jacob's mansion: crack the vault inside" },
       { escape: 3, text: 'Run! Lose the police (3 stars)' },
       { goto: { x: tw.x, y: tw.y, r: 80 }, d: 'downtown', text: 'Bring the money back to the Boss at Skyline Tower' } ] });
     if (false) MISSIONS.push({ name: 'FIRST WHEELS', d: 'downtown', start: nd(5, 5), reward: 300, steps: [
@@ -596,8 +601,13 @@
     for (let k = 0; k < 30; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); banner = { t: DIST.name.toUpperCase(), sub: HWY ? 'Keep driving to the end of the road' : '', life: 2.4 };
   }
   function enterHighway(rz) {
+    if (rz.exit) { const ex = DISTS[rz.hw].exits[0].x, id = rz.hw; rampCd = 99; startTravel('Back to the highway...', () => arrive(id, ex + LANE, 2 * B - 210, -Math.PI / 2, true)); return; }
     const h = HW[rz.hw], fromA = DIST.id === h.a, id = rz.hw; rampCd = 99;
     startTravel('Taking the highway...', () => arrive(id, fromA ? 220 : -220, B + (fromA ? LANE : -LANE), fromA ? 0 : Math.PI, true));
+  }
+  function leaveExit(ex) {
+    const rp = WORLDS[ex.to].zones.find(z => z.exit && z.hw === DIST.id), lo = { x: -rp.dy * LANE, y: rp.dx * LANE }; rampCd = 99;
+    startTravel('Taking the exit to ' + DISTS[ex.to].name + '...', () => arrive(ex.to, rp.x + rp.dx * 200 + lo.x, rp.y + rp.dy * 200 + lo.y, Math.atan2(rp.dy, rp.dx), true));
   }
   function leaveHighway(side) {
     const h = HW[DIST.id], to = side < 0 ? h.a : h.b, rp = WORLDS[to].zones.find(z => z.id === 'ramp' && z.hw === DIST.id), lo = { x: -rp.dy * LANE, y: rp.dx * LANE }; rampCd = 99;
@@ -708,7 +718,7 @@
 
   // ------------------------------------------------------------------ buildings you can walk into (the world pauses while you are inside)
   const OUTFITS = ['#ff7a2a', '#3ac9c9', '#b07be8', '#6fcf7c', '#ff5a8a', '#f2c14e', '#ffffff', '#2f2f3a'];
-  const ENTER = { police: 1, hospital: 1, gun: 1, safe: 1, bank: 1, mall: 1, fence: 1, manor: 1, station: 1, tower: 1, jacob: 1 };
+  const ENTER = { police: 1, hospital: 1, gun: 1, safe: 1, bank: 1, mall: 1, fence: 1, manor: 1, station: 1, tower: 1, jacob: 1, ranger: 1 };
   const INTERIORS = {
     gun: { name: 'BANG & CO', w: 640, h: 440, floor: ['#8a6a4a', '#7e5f42'], wall: '#3a2a20', door: { x: 320, y: 420 },
       solids: [{ x: 190, y: 100, w: 260, h: 36, kind: 'counter' }, { x: 30, y: 12, w: 580, h: 24, kind: 'rack' }, { x: 80, y: 250, w: 100, h: 46, kind: 'case' }, { x: 460, y: 250, w: 100, h: 46, kind: 'case' }, { x: 270, y: 310, w: 100, h: 46, kind: 'case' }, { x: 12, y: 110, w: 24, h: 200, kind: 'shelf' }, { x: 604, y: 110, w: 24, h: 200, kind: 'shelf' }],
@@ -729,6 +739,9 @@
     fence: { name: "RUSTY'S PAWN", w: 560, h: 380, floor: ['#9a8a6a', '#8e7e5e'], wall: '#3a2e20', door: { x: 280, y: 360 },
       solids: [{ x: 150, y: 80, w: 260, h: 36, kind: 'counter' }, { x: 24, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 512, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 70, y: 240, w: 90, h: 40, kind: 'case' }, { x: 400, y: 240, w: 90, h: 40, kind: 'case' }],
       npcs: [{ x: 280, y: 54, shirt: '#7a5a2a', hat: '#222', name: 'Rusty' }], spots: [{ x: 280, y: 160, r: 46, id: 'sell', label: 'Sell loot ($110 each)' }] },
+    ranger: { name: 'RANGER STATION', w: 520, h: 360, floor: ['#a98a5a', '#9c7e50'], wall: '#3a2a18', door: { x: 260, y: 340 },
+      solids: [{ x: 150, y: 70, w: 220, h: 34, kind: 'counter' }, { x: 24, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 472, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 90, y: 230, w: 90, h: 30, kind: 'bench' }, { x: 340, y: 230, w: 90, h: 30, kind: 'bench' }],
+      npcs: [{ x: 260, y: 46, shirt: '#3a7a3a', hat: '#6a4a22', name: 'Ranger Pat' }], spots: [{ x: 260, y: 150, r: 46, id: 'rtips', label: 'Chat with the ranger' }] },
     tower: { name: 'SKYLINE TOWER: THE BOSS', w: 720, h: 480, floor: ['#3a3f58', '#343950'], wall: '#14182a', door: { x: 360, y: 460 },
       solids: [{ x: 250, y: 110, w: 220, h: 46, kind: 'desk' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 660, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 60, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 510, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 310, y: 290, w: 100, h: 70, kind: 'table' }],
       npcs: [{ x: 360, y: 82, shirt: '#1a1a1a', hair: '#bbbbbb', hat: '#111', name: 'The Boss' }], spots: [{ x: 360, y: 200, r: 50, id: 'boss', label: 'Talk to the Boss' }] },
@@ -766,6 +779,7 @@
     else if (s.id === 'bank') { state = S.BANK; shopMsg = ''; }
     else if (s.id === 'heal') { if (P.hp >= P.max) say('You are already healthy.'); else if (P.cash >= 50 || P.hp < 30) { const free = P.hp < 30; P.cash = Math.max(0, P.cash - (free ? 0 : 50)); P.hp = P.max; say('Patched up!' + (free ? ' (on the house)' : ' -$50'), '#7affd2'); blip(660, 0.25, 'triangle', 0.05, 1.5); } else say('Need $50.', '#ffb'); }
     else if (s.id === 'sell') { let n = 0; for (let i = 0; i < P.bag.length; i++) { const b = P.bag[i]; if (b && b.t === 'loot') { n += b.n; P.bag[i] = null; } } if (!n) say('Rusty: Bring me something worth stealing.', '#ffd'); else { P.cash += n * 110; say('Rusty: ' + n + ' item' + (n > 1 ? 's' : '') + ' for $' + n * 110 + '. I never saw you.', '#7aff9a'); blip(800, 0.2, 'triangle', 0.05, 1.4); onJob('fence', n); } }
+    else if (s.id === 'rtips') say(pick(['Ranger Pat: Stay on the trails and the bears will leave you alone.', 'Ranger Pat: Fine park, huh? Quiet. Almost no cops out here.', 'Ranger Pat: The lake is lovely. Please do not drive into it.']), '#9be09b');
     else if (s.id === 'tips') say(pick(['Officer Kim: Keep it clean out there. Cops only chase what they can see.', 'Officer Kim: Garage paint jobs wash away your wanted level.', 'Officer Kim: The safehouse is a great place to hide when it gets hot.', 'Officer Kim: Try the shooting range. It is free ammo and easy cash.']), '#9ad0ff');
     else if (s.id === 'range') { if (INT.rangeT > 0) return; if (P.w === 0 || P.wp[P.w].ammo <= 0) say('Equip a gun with ammo first (the range gives free ammo while you shoot).', '#ffb'); else if (P.cash < 10) say('Need $10.', '#ffb'); else { P.cash -= 10; INT.rangeT = 30; INT.score = 0; INT.targets = []; INT.tSpawn = 0; say('Range open! Hit the targets for 30 seconds ($4 each).', '#ffd23f'); } }
     else if (s.id === 'sleep') { P.hp = P.max; save(); dayT += 0.12; say('Game saved. You rest up.', '#d9b8ff'); blip(500, 0.3, 'sine', 0.05, 1.5); }
@@ -843,6 +857,8 @@
     const ry = B - R / 2, xa = Math.max(0, x0), xb = Math.min(WORLD, x1); ctx.fillStyle = '#3a3d47'; ctx.fillRect(xa, ry, xb - xa, R); ctx.fillStyle = '#e8e8e8'; ctx.fillRect(xa, ry + 4, xb - xa, 3); ctx.fillRect(xa, ry + R - 7, xb - xa, 3);
     ctx.fillStyle = '#e9c43a'; ctx.fillRect(xa, B - 4, xb - xa, 3); ctx.fillRect(xa, B + 1, xb - xa, 3);
     ctx.fillStyle = 'rgba(255,255,255,.35)'; for (let x = Math.floor(xa / 60) * 60; x < xb; x += 60) { ctx.fillRect(x, B - LANE - 1, 26, 3); ctx.fillRect(x + 30, B + LANE - 1, 26, 3); }
+    for (const ex of DISTS[DIST.id].exits || []) { if (ex.x < x0 - 200 || ex.x > x1 + 200) continue; ctx.fillStyle = '#3a3d47'; ctx.fillRect(ex.x - 44, ry + R - 2, 88, WORLDY - ry - R + 2); ctx.fillStyle = '#e8e8e8'; ctx.fillRect(ex.x - 40, ry + R, 3, WORLDY - ry - R); ctx.fillRect(ex.x + 37, ry + R, 3, WORLDY - ry - R); ctx.fillStyle = '#e9c43a'; for (let y = ry + R + 10; y < WORLDY; y += 30) ctx.fillRect(ex.x - 2, y, 4, 16);
+      const gx = ex.x - 230; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(gx - 128, ry - 64, 260, 46); ctx.fillStyle = '#2a7a4a'; ctx.fillRect(gx - 130, ry - 68, 260, 46); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(gx - 126, ry - 64, 252, 38); label('EXIT  v  Pinecrest Estates', gx, ry - 48, 13, '#fff'); label('and Redwood National Park', gx, ry - 31, 12, '#cfe', 'center'); ctx.fillStyle = '#777'; ctx.fillRect(gx - 70, ry - 22, 6, 20); ctx.fillRect(gx + 64, ry - 22, 6, 20); }
     const h = HW[DIST.id]; for (let sx = 700; sx < WORLD; sx += 2400) { if (sx < x0 - 200 || sx > x1 + 200) continue; for (const [dx, txt] of [[0, DISTS[h.b].name + '  >'], [1100, '<  ' + DISTS[h.a].name]]) { const x = sx + dx; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 108, ry - 58, 220, 40); ctx.fillStyle = '#2a7a4a'; ctx.fillRect(x - 110, ry - 62, 220, 40); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(x - 106, ry - 58, 212, 32); label(txt, x, ry - 36, 14, '#fff'); ctx.fillStyle = '#777'; ctx.fillRect(x - 60, ry - 22, 6, 18); ctx.fillRect(x + 54, ry - 22, 6, 18); } }
   }
   function drawGround(x0, y0, x1, y1) {
@@ -908,6 +924,7 @@ if (!HWY) {
       else if (s.sign === 'manor') { label('HILLCREST', 0, -8, 24, '#6a5a3a'); label('MANOR', 0, 16, 20, '#6a5a3a'); ctx.fillStyle = '#d8b84a'; ctx.beginPath(); ctx.moveTo(-26, 42); ctx.lineTo(0, 28); ctx.lineTo(26, 42); ctx.closePath(); ctx.fill(); }
       else if (s.sign === 'tower') { label('SKYLINE', 0, -8, 26, '#cfe0ff'); label('TOWER', 0, 20, 22, '#cfe0ff'); ctx.fillStyle = '#ffd23f'; for (let a = -3; a <= 3; a++) ctx.fillRect(a * 24 - 5, 36, 10, 12); }
       else if (s.sign === 'jacob') { label("JACOB'S", 0, -8, 24, '#6a4a20'); label('MANSION', 0, 18, 20, '#6a4a20'); ctx.fillStyle = '#d8b84a'; ctx.beginPath(); ctx.moveTo(-26, 44); ctx.lineTo(0, 30); ctx.lineTo(26, 44); ctx.closePath(); ctx.fill(); }
+      else if (s.sign === 'ranger') { label('RANGER', 0, -8, 24, '#e8ffe0'); label('STATION', 0, 18, 18, '#e8ffe0'); ctx.fillStyle = '#3a9a4a'; ctx.beginPath(); ctx.moveTo(0, 28); ctx.lineTo(-14, 52); ctx.lineTo(14, 52); ctx.closePath(); ctx.fill(); }
       else if (s.sign === 'bank') { label('NEON BANK', 0, 2, 24, '#5a4a20'); ctx.fillStyle = '#c8bfa0'; for (let a = -3; a <= 3; a++) ctx.fillRect(a * 36 - 5, 12, 10, 14); }
       ctx.restore();
     } else { ctx.fillStyle = shade(col, 0.8); const r = s.sd; if (s.w > 60 && s.h > 50) { ctx.fillRect(s.x + 14 + r * 20, s.y + 14, 22, 16); ctx.fillRect(s.x + s.w - 42 - r * 10, s.y + s.h - 34, 26, 18); if (s.lv === 3 && s.sd > 0.6) { ctx.fillStyle = '#dde'; ctx.beginPath(); ctx.arc(s.x + s.w / 2, s.y + s.h / 2, Math.min(s.w, s.h) * 0.2, 0, TAU); ctx.fill(); ctx.strokeStyle = '#aab'; ctx.lineWidth = 2; ctx.stroke(); label('H', s.x + s.w / 2, s.y + s.h / 2 + 6, 16, '#889'); } } }
@@ -1096,7 +1113,7 @@ if (!HWY) {
     time += dt; dayT = (dayT + dt / 320) % 1; flowT -= dt; rampCd -= dt; clock += dt;
     if (trans && !menu) { trans.t += dt; if (!trans.done && trans.t >= trans.dur / 2) { trans.done = true; trans.fn(); } if (trans.t >= trans.dur) trans = null; inp.act = false; return; }
     if (!menu) { if (busted > 0) { busted -= dt; if (busted <= 0) respawnPlayer(); } readInput(); playerUpdate(dt); holdUpdate(dt); chopCheck(dt);
-      if (HWY && !trans && !INT) { if (P.x < 40) leaveHighway(-1); else if (P.x > WORLD - 40) leaveHighway(1); }
+      if (HWY && !trans && !INT) { if (P.x < 40) leaveHighway(-1); else if (P.x > WORLD - 40) leaveHighway(1); else for (const ex of DISTS[DIST.id].exits || []) if (P.y > WORLDY - 55 && Math.abs(P.x - ex.x) < 70) { leaveExit(ex); break; } }
       if (!HWY && P.veh && !trans && !INT && rampCd <= 0) { const rz = zones.find(z => z.id === 'ramp' && Math.hypot(P.x - z.x, P.y - z.y) < z.r); if (rz) enterHighway(rz); } }
     if (INT) { interiorUpdate(dt); updateBullets(dt); } else {
     if (flowT <= 0) { computeFlow(); flowT = 0.5; }
