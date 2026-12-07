@@ -140,6 +140,7 @@
   function los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 14); for (let k = 1; k < n; k++) { const t = k / n, s = pointSolid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); if (s && s.kind !== 'tree' && s.kind !== 'pond' && s.kind !== 'water') return false; } return true; }
 
   // ------------------------------------------------------------------ state
+  const TILT = 0.72;   // camera tilt: the world is squashed vertically for a Don't Starve style three-quarter view
   const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4, TRAIN: 5, TALK: 6 };
   let state = S.MENU, time = 0, dayT = 0.3, shake = 0, buttons = [];
   let cars = [], peds = [], foes = [], bullets = [], items = [], parts = [], floats = [];
@@ -1106,16 +1107,16 @@ if (!HWY) {
   function darkness() { const l = 0.5 + 0.5 * Math.cos((dayT - 0.5) * TAU); return clamp((0.5 - l) * 1.5 + 0.1, 0, 0.6); }
   function drawNight() {
     const d = darkness(); if (d < 0.05) return; nctx.globalCompositeOperation = 'source-over'; nctx.fillStyle = 'rgba(6,10,40,' + d + ')'; nctx.clearRect(0, 0, W, H); nctx.fillRect(0, 0, W, H); nctx.globalCompositeOperation = 'destination-out';
-    const light = (x, y, r, a) => { const sx = (x - cam.x) * cam.z + W / 2, sy = (y - cam.y) * cam.z + H / 2; if (sx < -r || sx > W + r || sy < -r || sy > H + r) return; const g = nctx.createRadialGradient(sx, sy, 0, sx, sy, r * cam.z); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); nctx.fillStyle = g; nctx.beginPath(); nctx.arc(sx, sy, r * cam.z, 0, TAU); nctx.fill(); };
+    const light = (x, y, r, a) => { const sx = (x - cam.x) * cam.z + W / 2, sy = (y - cam.y) * cam.z * TILT + H / 2; if (sx < -r || sx > W + r || sy < -r || sy > H + r) return; const g = nctx.createRadialGradient(sx, sy, 0, sx, sy, r * cam.z); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); nctx.fillStyle = g; nctx.beginPath(); nctx.arc(sx, sy, r * cam.z, 0, TAU); nctx.fill(); };
     light(P.x, P.y, 150, 0.7); for (const c of cars) { light(c.x + Math.cos(c.a) * 55, c.y + Math.sin(c.a) * 55, 85, 0.75); } for (const z of zones) light(z.x, z.y, 120, 0.8); if (!HWY) for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) light(i * B, j * B, 110, 0.55); else for (let x = 300; x < WORLD; x += 600) light(x, B, 130, 0.5);
     ctx.drawImage(nightC, 0, 0);
   }
   function drawScene() {
     const sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
-    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x + sx, -cam.y + sy);
-    const x0 = cam.x - W / 2 / cam.z - 40, x1 = cam.x + W / 2 / cam.z + 40, y0 = cam.y - H / 2 / cam.z - 40, y1 = cam.y + H / 2 / cam.z + 40;
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(cam.z, cam.z * TILT); ctx.translate(-cam.x + sx, -cam.y + sy);
+    const x0 = cam.x - W / 2 / cam.z - 40, x1 = cam.x + W / 2 / cam.z + 40, y0 = cam.y - H / 2 / (cam.z * TILT) - 40, y1 = cam.y + H / 2 / (cam.z * TILT) + 40;
     drawGround(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 0); drawMarkers(); drawJobs(); drawEntities(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 1);
-    for (const f of floats) { shadowText(f.t, f.x, f.y - (1.2 - f.life) * 30, 15, f.c); }
+    for (const f of floats) { ctx.save(); ctx.translate(f.x, f.y - (1.2 - f.life) * 30 * TILT); ctx.scale(1, 1 / TILT); shadowText(f.t, 0, 0, 15, f.c); ctx.restore(); }
     ctx.restore(); drawNight();
   }
 
@@ -1150,7 +1151,7 @@ if (!HWY) {
     const o = curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(Math.round(Math.hypot(dx, dy) / 10) + ' m', W / 2, 70, 11, '#aab'); } }
     if (o && o.say) { rrect(60, H - 186, W - 120 - 240, 62, 12, 'rgba(12,8,24,.85)', '#ffd23f', 2); ctx.font = '16px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; wrap(o.text, 80, H - 158, W - 160 - 240, 20); }
     // objective arrow at the screen edge
-    if (o && !o.none && !o.say) { const sx = (o.x - cam.x) * cam.z + W / 2, sy = (o.y - cam.y) * cam.z + H / 2; if (sx < 20 || sx > W - 20 || sy < 80 || sy > H - 20) { const a = Math.atan2(sy - H / 2, sx - W / 2), ex = clamp(W / 2 + Math.cos(a) * 1000, 40, W - 40), ey = clamp(H / 2 + Math.sin(a) * 1000, 100, H - 40), t = Math.min((ex - W / 2) / (Math.cos(a) || 1e-6), (ey - H / 2) / (Math.sin(a) || 1e-6)); const px = W / 2 + Math.cos(a) * Math.abs(t), py = H / 2 + Math.sin(a) * Math.abs(t); ctx.save(); ctx.translate(clamp(px, 40, W - 40), clamp(py, 100, H - 40)); ctx.rotate(a); ctx.fillStyle = o.enemy ? '#ff5a5a' : '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } }
+    if (o && !o.none && !o.say) { const sx = (o.x - cam.x) * cam.z + W / 2, sy = (o.y - cam.y) * cam.z * TILT + H / 2; if (sx < 20 || sx > W - 20 || sy < 80 || sy > H - 20) { const a = Math.atan2(sy - H / 2, sx - W / 2), ex = clamp(W / 2 + Math.cos(a) * 1000, 40, W - 40), ey = clamp(H / 2 + Math.sin(a) * 1000, 100, H - 40), t = Math.min((ex - W / 2) / (Math.cos(a) || 1e-6), (ey - H / 2) / (Math.sin(a) || 1e-6)); const px = W / 2 + Math.cos(a) * Math.abs(t), py = H / 2 + Math.sin(a) * Math.abs(t); ctx.save(); ctx.translate(clamp(px, 40, W - 40), clamp(py, 100, H - 40)); ctx.rotate(a); ctx.fillStyle = o.enemy ? '#ff5a5a' : '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } }
     // messages and prompts
     let my = H - 200 - (o && o.say ? 36 : 0); for (const m of msgs) { ctx.globalAlpha = clamp(m.life, 0, 1); shadowText(m.t, 280 + 0, my - 0, 15, m.c, 'left'); my += 20; ctx.globalAlpha = 1; }
     const hint = promptText(); if (hint && busted <= 0) { rrect(W / 2 - 150, H - 108, 300, 34, 10, 'rgba(12,8,24,.8)', '#ffd23f', 2); label(hint, W / 2, H - 85, 15, '#fff'); }
@@ -1226,7 +1227,7 @@ if (!HWY) {
       inp.mx = touch.mx; inp.my = touch.my; inp.fire = touch.aim !== null && state === S.PLAY; inp.aimA = touch.aim ? Math.atan2(touch.ay, touch.ax) : ((touch.mx || touch.my) ? Math.atan2(touch.my, touch.mx) : P.a); inp.brake = touch.brake; inp.sprint = Math.hypot(touch.mx, touch.my) > 0.97;
     } else {
       inp.mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0); inp.my = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-      inp.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight'); inp.brake = keys.has('Space'); inp.aimA = null; inp.ax = (mouse.x - W / 2) / cam.z + cam.x; inp.ay = (mouse.y - H / 2) / cam.z + cam.y; inp.fire = mouse.down && state === S.PLAY;
+      inp.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight'); inp.brake = keys.has('Space'); inp.aimA = null; inp.ax = (mouse.x - W / 2) / cam.z + cam.x; inp.ay = (mouse.y - H / 2) / (cam.z * TILT) + cam.y; inp.fire = mouse.down && state === S.PLAY;
     }
   }
   function update(dt, menu) {
