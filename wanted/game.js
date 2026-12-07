@@ -372,14 +372,16 @@
     if (P.swap) { cycleWeapon(P.swap); P.swap = 0; }
     if (inp.pick >= 0) { if (inp.pick === 99) { P.w = 0; blip(700, 0.04, 'triangle', 0.03, 1.2); } else useSlot(inp.pick); inp.pick = -1; }
     if (P.veh) {
-      const c = P.veh, thr = clamp(-inp.my, -1, 1), str = clamp(inp.mx, -1, 1); stepCar(c, thr, str, inp.brake, dt); P.x = c.x; P.y = c.y; P.a = c.a;
+      const c = P.veh; let thr = 0, rot = 0; const mag = Math.min(1, Math.hypot(inp.mx, inp.my));
+      if (mag > 0.1) { const diff = angDiff(Math.atan2(inp.my, inp.mx), c.a), ad = Math.abs(diff); rot = clamp(diff, -4.2 * dt, 4.2 * dt); c.a += rot; thr = mag * (ad < 1.3 ? 1 : 0.4); if (ad > 2.2 && c.v > 60) thr = -0.6; }
+      stepCar(c, thr, 0, inp.brake, dt); c.sy = rot / Math.max(dt, 1e-3) * 0.4; P.x = c.x; P.y = c.y; P.a = c.a;
       engine(true, Math.abs(c.v) / MODELS[c.m].top); if (c.dead > 0) { c.dead -= dt; }
       if (inp.act) { if (Math.abs(c.v) < 170) exitCar(); else say('Slow down first!', '#ffb'); }
       if (c.hp < c.max * 0.4 && Math.random() < dt * 8) puff(c.x + Math.cos(c.a) * 18, c.y + Math.sin(c.a) * 18, c.hp < c.max * 0.2 ? '#444' : '#bbb', 1, 30, 0.8);
       // garage: park inside the glowing ring to clean the car and shake off the police
       const g = zoneBy('garage'); if (g && Math.hypot(c.x - g.x, c.y - g.y) < g.r && Math.abs(c.v) < 70) { garageT += dt; if (garageT > 0.9) { if (P.cash >= 150 || (heat === 0 && c.hp >= c.max)) { if (heat > 0 || c.hp < c.max) { P.cash -= 150; heat = 0; lostT = 0; c.hp = c.max; c.dead = 0; c.col = pick(MODELS[c.m].cols.concat(['#ff7ab8', '#7affb0', '#7ad7ff'])); say('Fresh Coat! New paint, no more heat. -$150', '#7affd2'); blip(660, 0.3, 'triangle', 0.06, 1.6); } } else say('Need $150 for a fresh coat.', '#ffb'); garageT = -3; } } else if (garageT > 0) garageT = 0; else if (garageT < 0) garageT = Math.min(0, garageT + dt);
     } else {
-      engine(false, 0); const m = Math.hypot(inp.mx, inp.my), sp = inp.sprint ? 205 : 135;
+      engine(false, 0); const m = Math.hypot(inp.mx, inp.my), sp = inp.sprint ? 165 : 135;
       let vx = 0, vy = 0; if (m > 0.05) { vx = inp.mx / Math.max(1, m) * sp; vy = inp.my / Math.max(1, m) * sp; }
       P.vx += (vx - P.vx) * Math.min(1, dt * 14); P.vy += (vy - P.vy) * Math.min(1, dt * 14); P.x += P.vx * dt; P.y += P.vy * dt;
       const r = pushOut(P.x, P.y, P.r); P.x = r.x; P.y = r.y;
@@ -601,7 +603,7 @@
   // ------------------------------------------------------------------ crimes you can pull off (hold E): graffiti, break-ins, ATMs, robberies, chop shop
   const JOBDEF = { tag: { need: 2.2, label: 'Spray a tag' }, atm: { need: 2.6, label: 'Crack the ATM' }, burgle: { need: 4, label: 'Break in' } };
   const TAGC = ['#ff4a8a', '#4ad0ff', '#ffd23f', '#7aff6a', '#c07aff'], IC = { jewel: { cash: 700, heat: 36, cd: 420, msg: 'The case is smashed! ALARM!' }, rob: { cash: 1200, heat: 58, cd: 600, msg: 'Cash in the bag! ALARM!' }, vault: { cash: 2200, heat: 36, cd: 600, loot: 2, msg: 'The vault is open! Grab it all!' }, painting: { cash: 450, heat: 14, cd: 420, msg: 'Nice painting. It fits under your coat.' } };
-  let hold = null, crimeCd = {}, chopT = 0; const LOOT = 110;
+  let showMap = false, hold = null, crimeCd = {}, chopT = 0; const LOOT = 110;
   function onJob(type, n) { if (!M.run) return; const st = MISSIONS[M.idx].steps[M.step]; if (st && st.job === type) M.jobs += (n || 1); }
   function holdTarget() {
     if (P.veh || busted > 0 || trans) return null;
@@ -640,6 +642,18 @@
       else if (j.type === 'atm') { ctx.fillStyle = '#2a3a4a'; ctx.fillRect(j.x - 8, j.y - 16, 16, 15); ctx.fillStyle = ready ? '#7affd2' : '#555'; ctx.fillRect(j.x - 5, j.y - 13, 10, 6); if (ready) { ctx.globalAlpha = 0.5 + p * 0.4; ctx.strokeStyle = '#7affd2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(j.x, j.y - 8, 14, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } }
       else if (j.type === 'burgle') { if (ready) { ctx.globalAlpha = 0.5 + p * 0.4; ctx.strokeStyle = j.rich ? '#ffd23f' : '#ff7ab8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 13 + p * 2, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } else { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 6, 0, TAU); ctx.fill(); } }
     }
+  }
+  function drawFullMap() {
+    ctx.fillStyle = 'rgba(8,6,20,.93)'; ctx.fillRect(0, 0, W, H); const sc = Math.min((W - 80) / WORLD, (H - 130) / WORLDY), ox = (W - WORLD * sc) / 2, oy = 72 + (H - 130 - WORLDY * sc) / 2;
+    label(DIST.name.toUpperCase(), W / 2, 44, 28, '#ffd23f'); label('M or Esc to close', W / 2, H - 24, 14, '#aab');
+    ctx.save(); ctx.translate(ox, oy); ctx.scale(sc, sc); ctx.fillStyle = '#2b2e38'; ctx.fillRect(0, 0, WORLD, WORLDY);
+    const col = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#6fae62', estate: '#58a06a', ware: '#76706a', wild: '#4f8a46' };
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const c = cells[i][j]; ctx.fillStyle = col[c.type] || '#777'; ctx.fillRect(c.x, c.y, c.w, c.h); }
+    const r = 1 / sc; for (const j of jobs) if (clock >= j.until) { ctx.fillStyle = j.type === 'burgle' ? '#ff7ab8' : j.type === 'atm' ? '#7affd2' : '#ff9a3a'; ctx.fillRect(j.x - 2 * r, j.y - 2 * r, 4 * r, 4 * r); }
+    ctx.textAlign = 'center'; for (const z of zones) { ctx.fillStyle = z.col; ctx.beginPath(); ctx.arc(z.x, z.y, 7 * r, 0, TAU); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * r; ctx.stroke(); ctx.font = 'bold ' + 11 * r + 'px ' + FONT; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3 * r; ctx.strokeText(z.name, z.x, z.y - 11 * r); ctx.fillText(z.name, z.x, z.y - 11 * r); }
+    for (const c of cars) if (c.kind === 'cop' && !c.dead) { ctx.fillStyle = Math.floor(time * 4) % 2 ? '#ff4a4a' : '#4a7aff'; ctx.beginPath(); ctx.arc(c.x, c.y, 5 * r, 0, TAU); ctx.fill(); }
+    const o = curObjective(); if (o && !o.none && !o.enemy) { ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.arc(o.x, o.y, 9 * r, 0, TAU); ctx.fill(); ctx.stroke(); }
+    ctx.translate(P.x, P.y); ctx.rotate(P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.moveTo(11 * r, 0); ctx.lineTo(-7 * r, -7 * r); ctx.lineTo(-3 * r, 0); ctx.lineTo(-7 * r, 7 * r); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
   function drawHold() { if (!hold) return; rrect(W / 2 - 120, H - 138, 240, 38, 10, 'rgba(12,8,24,.88)', '#ff9a3a', 2); ctx.fillStyle = '#ff9a3a'; ctx.fillRect(W / 2 - 112, H - 112, 224 * clamp(hold.t / hold.need, 0, 1), 8); label(hold.label, W / 2, H - 121, 13, '#fff'); }
 
@@ -1032,12 +1046,12 @@ if (!HWY) {
   }
   function draw() {
     buttons = [];
-    if (state === S.MENU) drawMenu(); else { if (INT) drawInterior(); else drawScene(); drawHUD(); drawHold(); drawTouch(); if (state === S.SHOP) drawShop(); else if (state === S.BANK) drawBank(); else if (state === S.TRAIN) drawTrain(); else if (state === S.PAUSE) drawPause(); if (trans) drawTrans(); }
+    if (state === S.MENU) drawMenu(); else { if (INT) drawInterior(); else drawScene(); drawHUD(); drawHold(); drawTouch(); if (showMap && !INT) drawFullMap(); if (state === S.SHOP) drawShop(); else if (state === S.BANK) drawBank(); else if (state === S.TRAIN) drawTrain(); else if (state === S.PAUSE) drawPause(); if (trans) drawTrans(); }
   }
   let last = performance.now(), menuT = 0;
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000); last = now;
-    if (state === S.PLAY) update(dt, false); else if (state === S.MENU) { menuT += dt; cam.x = 700 + ((menuT * 70) % (WORLD - 1400)); cam.y = 5 * B + 0.0; cam.z = 1; update(dt, true); }
+    if (state === S.PLAY) { if (!showMap) update(dt, false); } else if (state === S.MENU) { menuT += dt; cam.x = 700 + ((menuT * 70) % (WORLD - 1400)); cam.y = 5 * B + 0.0; cam.z = 1; update(dt, true); }
     draw(); requestAnimationFrame(frame);
   }
 
@@ -1050,7 +1064,7 @@ if (!HWY) {
   cv.addEventListener('wheel', ev => { if (state === S.PLAY) { P.swap = ev.deltaY > 0 ? 1 : -1; ev.preventDefault(); } }, { passive: false });
   window.addEventListener('keydown', ev => {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault(); if (ev.repeat) return; keys.add(ev.code); ac();
-    if (ev.code === 'KeyM') muted = !muted;
+    if (ev.code === 'KeyN') muted = !muted; if (ev.code === 'KeyM' && state === S.PLAY && !INT) { showMap = !showMap; ev.preventDefault(); } else if (ev.code === 'Escape' && showMap) showMap = false;
     if (state === S.MENU && (ev.code === 'Enter')) startGame(false);
     else if (state === S.PLAY) { if (ev.code === 'KeyE') inp.act = true; else if (ev.code === 'KeyQ') P.swap = 1; else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') inp.pick = +ev.code.slice(5) - 1; else if (ev.code === 'Digit0') inp.pick = 99; else if (ev.code === 'KeyP' || ev.code === 'Escape') { state = S.PAUSE; engine(false, 0); } }
     else if (state === S.PAUSE && (ev.code === 'KeyP' || ev.code === 'Escape')) state = S.PLAY;
