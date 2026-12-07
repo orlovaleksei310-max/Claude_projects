@@ -140,7 +140,7 @@
   function los(a, b) { const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 14); for (let k = 1; k < n; k++) { const t = k / n, s = pointSolid(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); if (s && s.kind !== 'tree' && s.kind !== 'pond' && s.kind !== 'water') return false; } return true; }
 
   // ------------------------------------------------------------------ state
-  const TILT = 0.72;   // camera tilt: the world is squashed vertically for a Don't Starve style three-quarter view
+  let world3d = false; const TILT = 0.6;   // camera tilt: the world is squashed vertically for a Don't Starve style three-quarter view
   const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4, TRAIN: 5, TALK: 6 };
   let state = S.MENU, time = 0, dayT = 0.3, shake = 0, buttons = [];
   let cars = [], peds = [], foes = [], bullets = [], items = [], parts = [], floats = [];
@@ -1015,21 +1015,30 @@ if (!HWY) {
     const i0 = clamp(Math.floor(x0 / B), 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const s of cells[i][j].solids) {
       if (pass === 0) {
-        if (s.kind === 'bld') drawBuilding(s);
+        if (s.kind === 'bld') bldShadow(s);
         else if (s.kind === 'pond') { rrect(s.x - 5, s.y - 5, s.w + 10, s.h + 10, 24, '#b9b19a'); rrect(s.x, s.y, s.w, s.h, 20, '#3a9ad8'); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x + 25 + Math.sin(time) * 3, s.y + 22, 9, 0.2, 2.8); ctx.stroke(); }
         else if (s.kind === 'fountain') { ctx.fillStyle = '#9aa0aa'; ctx.beginPath(); ctx.arc(s.x + 28, s.y + 28, 30, 0, TAU); ctx.fill(); ctx.fillStyle = '#58b8f0'; ctx.beginPath(); ctx.arc(s.x + 28, s.y + 28, 23, 0, TAU); ctx.fill(); ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.arc(s.x + 28, s.y + 28, 6 + Math.sin(time * 5) * 1.5, 0, TAU); ctx.fill(); }
         else if (s.kind === 'planter') { rrect(s.x, s.y, s.w, s.h, 6, '#6a4a2a'); ctx.fillStyle = '#4fb04f'; ctx.fillRect(s.x + 3, s.y + 3, s.w - 6, s.h - 6); ctx.fillStyle = '#ff7ab8'; ctx.beginPath(); ctx.arc(s.x + 8, s.y + 9, 3, 0, TAU); ctx.arc(s.x + 16, s.y + 15, 3, 0, TAU); ctx.fill(); }
-        else if (s.kind === 'crate') { ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(s.x + 4, s.y + 5, s.w, s.h); ctx.fillStyle = '#b5864a'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#6a4a22'; ctx.lineWidth = 3; ctx.strokeRect(s.x + 1.5, s.y + 1.5, s.w - 3, s.h - 3); ctx.beginPath(); ctx.moveTo(s.x + 3, s.y + 3); ctx.lineTo(s.x + s.w - 3, s.y + s.h - 3); ctx.moveTo(s.x + s.w - 3, s.y + 3); ctx.lineTo(s.x + 3, s.y + s.h - 3); ctx.stroke(); }
+        else if (s.kind === 'crate') { const cy = 9 / TILT; ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(s.x + 4, s.y + 5, s.w, s.h); ctx.fillStyle = '#7a5a32'; ctx.fillRect(s.x, s.y + s.h - cy, s.w, cy); ctx.save(); ctx.translate(0, -cy); ctx.fillStyle = '#b5864a'; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = '#6a4a22'; ctx.lineWidth = 3; ctx.strokeRect(s.x + 1.5, s.y + 1.5, s.w - 3, s.h - 3); ctx.beginPath(); ctx.moveTo(s.x + 3, s.y + 3); ctx.lineTo(s.x + s.w - 3, s.y + s.h - 3); ctx.moveTo(s.x + s.w - 3, s.y + 3); ctx.lineTo(s.x + 3, s.y + s.h - 3); ctx.stroke(); ctx.restore(); }
         else if (s.kind === 'pcar') drawCarShape(s.x + s.w / 2, s.y + s.h / 2, Math.PI / 2, 46, 24, s.col, 'sedan', true);
         else if (s.kind === 'tree') { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(s.x + 12, s.y + 14, s.r * 0.9, s.r * 0.7, 0, 0, TAU); ctx.fill(); }
-      } else if (s.kind === 'tree') { const cx = s.x + 8, cy = s.y + 8; ctx.fillStyle = '#2f7d3a'; ctx.beginPath(); ctx.arc(cx, cy, s.r, 0, TAU); ctx.fill(); ctx.fillStyle = '#43a64c'; ctx.beginPath(); ctx.arc(cx - s.r * 0.25, cy - s.r * 0.25, s.r * 0.68, 0, TAU); ctx.fill(); ctx.fillStyle = '#6cc86a'; ctx.beginPath(); ctx.arc(cx - s.r * 0.35, cy - s.r * 0.4, s.r * 0.3, 0, TAU); ctx.fill(); }
+      } else if (s.kind === 'bld') drawBuilding(s);
+      else if (s.kind === 'tree') { const lift = 20 / TILT, cx = s.x + 8, cy = s.y + 8 - lift; ctx.fillStyle = '#5a3a22'; ctx.fillRect(s.x + 5, s.y + 4 - lift * 0.9, 6, lift * 0.9 + 6); ctx.fillStyle = '#2f7d3a'; ctx.beginPath(); ctx.arc(cx, cy, s.r, 0, TAU); ctx.fill(); ctx.fillStyle = '#43a64c'; ctx.beginPath(); ctx.arc(cx - s.r * 0.25, cy - s.r * 0.25, s.r * 0.68, 0, TAU); ctx.fill(); ctx.fillStyle = '#6cc86a'; ctx.beginPath(); ctx.arc(cx - s.r * 0.35, cy - s.r * 0.4, s.r * 0.3, 0, TAU); ctx.fill(); }
     }
   }
-  function drawBuilding(s) { drawBuilding0(s); if (s.house) { const hg = s.lv * 7; ctx.fillStyle = '#5a3a22'; ctx.fillRect(s.x + s.w / 2 - 5, s.y + s.h + 1, 10, hg); ctx.fillStyle = shade(s.col, 0.7); ctx.fillRect(s.x + 4, s.y + 4, s.w - 8, 8); } }
+  function bldShadow(s) { const dy = (s.lv * 12 + 8) / TILT; ctx.fillStyle = 'rgba(0,0,0,.26)'; ctx.fillRect(s.x + 6, s.y + 8, s.w + dy * 0.3, s.h + dy * 0.45); }
+  function drawBuilding(s) {
+    const dy = (s.lv * 12 + 8) / TILT, col = s.col, fade = !INT && P.x > s.x - 16 && P.x < s.x + s.w + 16 && P.y > s.y - dy - 26 && P.y < s.y + s.h + 4;
+    if (fade) ctx.globalAlpha = 0.5;
+    const g = ctx.createLinearGradient(0, s.y + s.h - dy, 0, s.y + s.h); g.addColorStop(0, shade(col, 0.78)); g.addColorStop(1, shade(col, 0.5)); ctx.fillStyle = g; ctx.fillRect(s.x, s.y + s.h - dy, s.w, dy);
+    ctx.fillStyle = 'rgba(255,240,170,.8)'; const rowH = dy / s.lv; for (let r = 0; r < s.lv; r++) for (let a = 10; a < s.w - 14; a += 16) ctx.fillRect(s.x + a, s.y + s.h - dy + r * rowH + rowH * 0.3, 8, rowH * 0.42);
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(s.x, s.y + s.h - 3, s.w, 3);
+    if (s.house) { ctx.fillStyle = '#5a3a22'; ctx.fillRect(s.x + s.w / 2 - 6, s.y + s.h - Math.min(dy * 0.75, 30), 12, Math.min(dy * 0.75, 30)); }
+    ctx.save(); ctx.translate(0, -dy); drawBuilding0(s); if (s.house) { ctx.fillStyle = shade(s.col, 0.7); ctx.fillRect(s.x + 4, s.y + 4, s.w - 8, 8); } ctx.restore();
+    ctx.globalAlpha = 1;
+  }
   function drawBuilding0(s) {
-    const hgt = s.lv * 7, col = s.col; ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(s.x + 6, s.y + 8, s.w + hgt * 0.4, s.h + hgt);
-    ctx.fillStyle = shade(col, 0.62); ctx.fillRect(s.x, s.y + s.h - 2, s.w, hgt + 2);
-    ctx.fillStyle = 'rgba(255,240,170,.75)'; for (let a = 8; a < s.w - 10; a += 14) for (let b = 0; b < s.lv; b++) ctx.fillRect(s.x + a, s.y + s.h + 2 + b * 7, 7, 4);
+    const col = s.col;
     ctx.fillStyle = col; ctx.fillRect(s.x, s.y, s.w, s.h); ctx.strokeStyle = shade(col, 0.55); ctx.lineWidth = 3; ctx.strokeRect(s.x + 1.5, s.y + 1.5, s.w - 3, s.h - 3); ctx.strokeStyle = shade(col, 1.2); ctx.lineWidth = 1.5; ctx.strokeRect(s.x + 6, s.y + 6, s.w - 12, s.h - 12);
     if (s.sign) {
       const cx = s.x + s.w / 2, cy = s.y + s.h / 2; ctx.save(); ctx.translate(cx, cy);
@@ -1050,9 +1059,18 @@ if (!HWY) {
       ctx.restore();
     } else { ctx.fillStyle = shade(col, 0.8); const r = s.sd; if (s.w > 60 && s.h > 50) { ctx.fillRect(s.x + 14 + r * 20, s.y + 14, 22, 16); ctx.fillRect(s.x + s.w - 42 - r * 10, s.y + s.h - 34, 26, 18); if (s.lv === 3 && s.sd > 0.6) { ctx.fillStyle = '#dde'; ctx.beginPath(); ctx.arc(s.x + s.w / 2, s.y + s.h / 2, Math.min(s.w, s.h) * 0.2, 0, TAU); ctx.fill(); ctx.strokeStyle = '#aab'; ctx.lineWidth = 2; ctx.stroke(); label('H', s.x + s.w / 2, s.y + s.h / 2 + 6, 16, '#889'); } } }
   }
+  let carRaised = false;
   function drawCarShape(x, y, a, len, wid, col, model, still, c) {
+    if (!world3d) return carTop(x, y, a, len, wid, col, model, still, c);
+    const dead = c && c.dead > 0, body = dead ? '#555a60' : col, H = 11;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.roundRect(-len / 2 + 4, -wid / 2 + 5, len, wid, 7); ctx.fill();
+    ctx.fillStyle = '#15161c'; for (const wx of [-0.3, 0.3]) for (const wy of [-1, 1]) ctx.fillRect(len * wx - 5, wy * wid / 2 - 3, 10, 6); ctx.restore();
+    for (let k = 1; k <= 4; k++) { ctx.save(); ctx.translate(x, y - (k * H / 4) / TILT); ctx.rotate(a); ctx.fillStyle = shade(body, 0.5 + k * 0.05); ctx.beginPath(); ctx.roundRect(-len / 2, -wid / 2, len, wid, 7); ctx.fill(); ctx.restore(); }
+    carRaised = true; carTop(x, y - H / TILT, a, len, wid, col, model, still, c); carRaised = false;
+  }
+  function carTop(x, y, a, len, wid, col, model, still, c) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.roundRect(-len / 2 + 3, -wid / 2 + 4, len, wid, 7); ctx.fill();
+    if (!carRaised) { ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.roundRect(-len / 2 + 3, -wid / 2 + 4, len, wid, 7); ctx.fill(); }
     const dead = c && c.dead > 0; const body = dead ? '#555a60' : col;
     rrect(-len / 2, -wid / 2, len, wid, 7, body, shade(body, 0.55), 2);
     ctx.fillStyle = shade(body, 1.16); ctx.beginPath(); ctx.roundRect(-len * 0.3, -wid * 0.42, len * 0.6, wid * 0.84, 5); ctx.fill();
@@ -1066,6 +1084,24 @@ if (!HWY) {
   }
   function drawWeaponShape(i) { ctx.fillStyle = '#222'; if (i === 0) { ctx.fillRect(2, -2, 14, 4); ctx.fillStyle = WEAPONS[0].col; ctx.fillRect(2, -2, 5, 4); } else if (i === 1) { ctx.fillRect(2, -2.5, 20, 5); ctx.fillStyle = WEAPONS[1].col; ctx.fillRect(2, 2, 5, 8); ctx.fillRect(8, -2.5, 8, 5); } else if (i === 2) { ctx.fillRect(0, -3, 28, 6); ctx.fillStyle = WEAPONS[2].col; ctx.fillRect(6, -3, 12, 6); ctx.fillRect(24, -4, 4, 8); } else { ctx.fillRect(-2, -2, 34, 4); ctx.fillStyle = WEAPONS[3].col; ctx.fillRect(4, -3, 10, 6); ctx.fillStyle = '#9fe8ff'; ctx.fillRect(12, -5, 7, 3); } }
   function drawPerson(x, y, a, o) {
+    if (!world3d) return personTop(x, y, a, o);
+    ctx.save(); ctx.translate(x, y); const sc = (o.r || 9) / 9 * 0.95; ctx.scale(sc, sc);
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(1, 1, 10, 8, 0, 0, TAU); ctx.fill();
+    const skin = o.skin || '#e8c39a', fx = Math.cos(a), fy = Math.sin(a);
+    if (o.lying) { ctx.fillStyle = o.shirt; ctx.beginPath(); ctx.ellipse(0, -2, 11, 5.5, 0, 0, TAU); ctx.fill(); ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(fx >= 0 ? 12 : -12, -3, 4.5, 0, TAU); ctx.fill(); ctx.fillStyle = o.hair || '#333'; ctx.beginPath(); ctx.arc(fx >= 0 ? 13 : -13, -4, 3.5, 0, TAU); ctx.fill(); ctx.restore(); return; }
+    ctx.scale(1, 1 / TILT);
+    const sw = o.walk ? Math.sin(o.walk) * 3 : 0;
+    ctx.fillStyle = '#2a2d3a'; ctx.fillRect(-4.5, -9 + (sw > 0 ? -Math.abs(sw) : 0), 4, 9); ctx.fillRect(0.5, -9 + (sw < 0 ? -Math.abs(sw) : 0), 4, 9);
+    ctx.fillStyle = o.shirt; ctx.beginPath(); ctx.roundRect(-6, -21, 12, 14, 4); ctx.fill(); ctx.strokeStyle = shade(o.shirt, 0.6); ctx.lineWidth = 1.2; ctx.stroke();
+    if (o.band) { ctx.fillStyle = o.band; ctx.fillRect(-6, -16, 12, 3); } if (o.badge) { ctx.fillStyle = '#ffd23f'; ctx.fillRect(1.5, -18, 3, 3.5); }
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(-7.2, -13 + sw * 0.5, 2.4, 0, TAU); ctx.arc(7.2, -13 - sw * 0.5, 2.4, 0, TAU); ctx.fill();
+    if (o.gun !== undefined) { ctx.save(); ctx.translate(fx * 5, -13); ctx.rotate(Math.atan2(fy * TILT, fx)); drawWeaponShape(o.gun); ctx.restore(); }
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, -26, 6, 0, TAU); ctx.fill();
+    if (fy < -0.25) { ctx.fillStyle = o.hat || o.hair || '#333'; ctx.beginPath(); ctx.arc(0, -26, 6.1, 0, TAU); ctx.fill(); }
+    else { ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(fx * 2.4 - 2, -26, 0.9, 0, TAU); ctx.arc(fx * 2.4 + 2, -26, 0.9, 0, TAU); ctx.fill(); ctx.fillStyle = o.hat || o.hair || '#333'; ctx.beginPath(); ctx.arc(0, -27, 6.2, Math.PI * 1.05, Math.PI * 1.95); ctx.fill(); if (o.hat) { ctx.fillRect(-7.5, -28.5, 15, 2.5); } }
+    ctx.restore();
+  }
+  function personTop(x, y, a, o) {
     ctx.save(); ctx.translate(x, y); const r = o.r || 9, sc = r / 9; ctx.scale(sc, sc);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(2, 3, 11, 8, 0, 0, TAU); ctx.fill();
     ctx.rotate(o.lying ? a + 1.4 : a); if (o.lying) ctx.scale(1, 0.7);
@@ -1093,7 +1129,7 @@ if (!HWY) {
     for (const c of cars) if (vis(c) && c !== P.veh) drawCarShape(c.x, c.y, c.a, c.len, c.wid, c.col, c.m, false, c);
     if (P.veh) drawCarShape(P.veh.x, P.veh.y, P.veh.a, P.veh.len, P.veh.wid, P.veh.col, P.veh.m, false, P.veh);
     for (const p of peds) if (vis(p)) drawPerson(p.x, p.y, p.a, { shirt: p.shirt, skin: p.skin, hair: p.hair, r: 9, walk: p.fear > 0 ? p.anim * 1.4 : p.anim * 0.6, lying: p.ko > 0 });
-    for (const f of foes) if (vis(f)) { const d = f.fac === 'cop'; drawPerson(f.x, f.y, f.a, { shirt: d ? (f.kind === 'swat' ? '#2a2f3a' : '#2f5fb0') : (f.kind === 'boss' ? '#7a2bd9' : f.kind === 'brute' ? '#a8372a' : '#d9702e'), skin: '#e0b48a', hat: d ? (f.kind === 'swat' ? '#1a1d24' : '#1f3f8a') : null, badge: d && f.kind === 'cop', band: !d ? (f.kind === 'boss' ? '#ffd23f' : '#222') : null, r: f.r, gun: f.down ? undefined : (f.kind === 'brute' || f.kind === 'swat' ? 2 : f.kind === 'boss' ? 2 : 0), walk: f.anim * 0.5, lying: f.down }); if (f.kind === 'boss' && !f.down) { ctx.fillStyle = '#ffd23f'; starPath(f.x, f.y - 26, 7); ctx.fill(); } if (f.hp < f.max && !f.down) { rrect(f.x - 14, f.y - f.r - 10, 28, 4, 2, 'rgba(0,0,0,.6)'); rrect(f.x - 14, f.y - f.r - 10, 28 * clamp(f.hp / f.max, 0, 1), 4, 2, f.fac === 'cop' ? '#6ac0ff' : '#ff6a5a'); } }
+    for (const f of foes) if (vis(f)) { const d = f.fac === 'cop'; drawPerson(f.x, f.y, f.a, { shirt: d ? (f.kind === 'swat' ? '#2a2f3a' : '#2f5fb0') : (f.kind === 'boss' ? '#7a2bd9' : f.kind === 'brute' ? '#a8372a' : '#d9702e'), skin: '#e0b48a', hat: d ? (f.kind === 'swat' ? '#1a1d24' : '#1f3f8a') : null, badge: d && f.kind === 'cop', band: !d ? (f.kind === 'boss' ? '#ffd23f' : '#222') : null, r: f.r, gun: f.down ? undefined : (f.kind === 'brute' || f.kind === 'swat' ? 2 : f.kind === 'boss' ? 2 : 0), walk: f.anim * 0.5, lying: f.down }); if (f.kind === 'boss' && !f.down) { ctx.fillStyle = '#ffd23f'; starPath(f.x, f.y - 46 / TILT, 7); ctx.fill(); } if (f.hp < f.max && !f.down) { rrect(f.x - 14, f.y - 40 / TILT, 28, 4, 2, 'rgba(0,0,0,.6)'); rrect(f.x - 14, f.y - 40 / TILT, 28 * clamp(f.hp / f.max, 0, 1), 4, 2, f.fac === 'cop' ? '#6ac0ff' : '#ff6a5a'); } }
     drawPlayerChar();
     for (const b of bullets) { ctx.strokeStyle = b.col; ctx.lineWidth = b.pel > 1 ? 2.5 : 3.5; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.globalAlpha = 1; }
     for (const p of parts) { if (p.star) { if (!p.host) continue; const a = p.a + time * 5; ctx.fillStyle = '#ffe14a'; starPath(p.host.x + Math.cos(a) * 12, p.host.y - 12 + Math.sin(a) * 4, 4.5); ctx.fill(); continue; } ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
@@ -1113,11 +1149,11 @@ if (!HWY) {
   }
   function drawScene() {
     const sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
-    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(cam.z, cam.z * TILT); ctx.translate(-cam.x + sx, -cam.y + sy);
+    world3d = true; ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(cam.z, cam.z * TILT); ctx.translate(-cam.x + sx, -cam.y + sy);
     const x0 = cam.x - W / 2 / cam.z - 40, x1 = cam.x + W / 2 / cam.z + 40, y0 = cam.y - H / 2 / (cam.z * TILT) - 40, y1 = cam.y + H / 2 / (cam.z * TILT) + 40;
     drawGround(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 0); drawMarkers(); drawJobs(); drawEntities(x0, y0, x1, y1); drawSolids(x0, y0, x1, y1, 1);
     for (const f of floats) { ctx.save(); ctx.translate(f.x, f.y - (1.2 - f.life) * 30 * TILT); ctx.scale(1, 1 / TILT); shadowText(f.t, 0, 0, 15, f.c); ctx.restore(); }
-    ctx.restore(); drawNight();
+    ctx.restore(); world3d = false; drawNight();
   }
 
   // ------------------------------------------------------------------ HUD
