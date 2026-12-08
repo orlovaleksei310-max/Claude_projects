@@ -40,9 +40,9 @@
       special: { '3,2': 'station', '5,3': 'fence', '1,3': 'chop', '4,5': 'dock' }, water: harborWater, ramps: [{ hw: 'hw2', x: 4 * B, y: 70, dx: 0, dy: 1 }] },
     heights: { name: 'Hillcrest Heights', N: 8, seed: 45, mix: [['estate', 0.62], ['park', 0.22], ['plaza', 0.08], ['bld', 0.08]], tags: 0, atms: 0,
       special: { '3,3': 'station', '4,4': 'manor' }, ramps: [{ hw: 'hw3', x: 4 * B, y: 8 * B - 70, dx: 0, dy: -1 }] },
-    country: { name: 'Willow Creek Countryside', N: 8, seed: 57, mix: [['farm', 0.5], ['forest', 0.32], ['park', 0.18]], tags: 0, atms: 0, special: {}, ramps: [{ hw: 'hw4', x: 8 * B - 70, y: 4 * B, dx: -1, dy: 0 }] },
+    country: { natural: true, name: 'Willow Creek Countryside', N: 8, seed: 57, mix: [['farm', 0.5], ['forest', 0.32], ['park', 0.18]], tags: 0, atms: 0, special: {}, ramps: [{ hw: 'hw4', x: 8 * B - 70, y: 4 * B, dx: -1, dy: 0 }] },
     pinecrest: { name: 'Pinecrest Estates', N: 8, seed: 63, mix: [['estate', 0.6], ['park', 0.25], ['plaza', 0.05], ['bld', 0.1]], tags: 0, atms: 0, special: { '4,4': 'jacob' }, ramps: [{ hw: 'hw4', exit: true, name: 'Back to the highway', x: 2 * B, y: 8 * B - 70, dx: 0, dy: -1 }, { hw: 'hw5', x: 6 * B, y: 70, dx: 0, dy: 1 }] },
-    park: { name: 'Redwood National Park', N: 8, seed: 77, mix: [['forest', 0.62], ['park', 0.38]], tags: 0, atms: 0, special: { '1,2': 'ranger' }, water: ['3,4', '4,4', '3,5', '4,5', '5,4'], ramps: [{ hw: 'hw5', x: 70, y: 4 * B, dx: 1, dy: 0 }] },
+    park: { natural: true, name: 'Redwood National Park', N: 8, seed: 77, mix: [['forest', 0.62], ['park', 0.38]], tags: 0, atms: 0, special: { '1,2': 'ranger' }, water: ['3,4', '4,4', '3,5', '4,5', '5,4'], ramps: [{ hw: 'hw5', x: 70, y: 4 * B, dx: 1, dy: 0 }] },
     hw5: { name: 'Park Road to Redwood National Park', hwy: true, NX: 14, NY: 2, seed: 105, scenic: true },
     hw4: { name: 'Highway to Willow Creek', hwy: true, NX: 24, NY: 2, seed: 104, exits: [{ x: 12 * B, to: 'pinecrest' }] },
     hw1: { name: 'Highway to Maple Grove', hwy: true, NX: 24, NY: 2, seed: 101 }, hw2: { name: 'Highway to Port Rusty', hwy: true, NX: 24, NY: 2, seed: 102 }, hw3: { name: 'Highway to Hillcrest Heights', hwy: true, NX: 24, NY: 2, seed: 103 }
@@ -827,7 +827,7 @@
   // ------------------------------------------------------------------ crimes you can pull off (hold E): graffiti, break-ins, ATMs, robberies, chop shop
   const JOBDEF = { tag: { need: 2.2, label: 'Spray a tag' }, atm: { need: 2.6, label: 'Crack the ATM' }, burgle: { need: 4, label: 'Break in' } };
   const TAGC = ['#ff4a8a', '#4ad0ff', '#ffd23f', '#7aff6a', '#c07aff'], IC = { jewel: { cash: 700, heat: 36, cd: 420, msg: 'The case is smashed! ALARM!' }, rob: { cash: 1200, heat: 58, cd: 600, msg: 'Cash in the bag! ALARM!' }, vault: { cash: 2200, heat: 36, cd: 600, loot: 2, msg: 'The vault is open! Grab it all!' }, painting: { cash: 450, heat: 14, cd: 420, msg: 'Nice painting. It fits under your coat.' }, jvault: { cash: 3000, heat: 58, cd: 600, loot: 3, msg: "Jacob's vault is open! RUN!" }, jpainting: { cash: 600, heat: 14, cd: 420, msg: 'Jacob will miss that painting.' }, bsafe: { cash: 2500, heat: 30, cd: 1e9, msg: "The Boss's safe is empty. He is going to be furious." } };
-  let showMap = false, hold = null, crimeCd = {}, chopT = 0; const LOOT = 110;
+  let showMap = false, mapMode = 'world', hold = null, crimeCd = {}, chopT = 0; const LOOT = 110;
   function onJob(type, n) { if (!M.run) return; const st = MISSIONS[M.idx].steps[M.step]; if (st && st.job === type) M.jobs += (n || 1); }
   function holdTarget() {
     if (P.veh || busted > 0 || trans) return null;
@@ -869,9 +869,10 @@
       else if (j.type === 'burgle') { if (ready) { ctx.globalAlpha = 0.5 + p * 0.4; ctx.strokeStyle = j.rich ? '#ffd23f' : '#ff7ab8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 13 + p * 2, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } else { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 6, 0, TAU); ctx.fill(); } }
     }
   }
-  function drawFullMap() {
+  function drawFullMap() { if (mapMode === 'local') drawLocalMap(); else drawWorldMap(); }
+  function drawLocalMap() {
     ctx.fillStyle = 'rgba(8,6,20,.93)'; ctx.fillRect(0, 0, W, H); const sc = Math.min((W - 80) / WORLD, (H - 130) / WORLDY), ox = (W - WORLD * sc) / 2, oy = 72 + (H - 130 - WORLDY * sc) / 2;
-    label(DIST.name.toUpperCase(), W / 2, 44, 28, '#ffd23f'); label('M or Esc to close', W / 2, H - 24, 14, '#aab');
+    label(DIST.name.toUpperCase(), W / 2, 44, 28, '#ffd23f'); label('Z: world map   ·   M or Esc: close', W / 2, H - 24, 14, '#aab');
     ctx.save(); ctx.translate(ox, oy); ctx.scale(sc, sc); ctx.fillStyle = '#2b2e38'; ctx.fillRect(0, 0, WORLD, WORLDY);
     const col = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#6fae62', estate: '#58a06a', ware: '#76706a', wild: '#4f8a46', farm: '#b9a15a', forest: '#3f7a3f' };
     for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const c = cells[i][j]; ctx.fillStyle = col[c.type] || '#777'; ctx.fillRect(c.x, c.y, c.w, c.h); }
@@ -881,6 +882,38 @@
     const o = curObjective(); if (o && !o.none && !o.enemy) { ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.arc(o.x, o.y, 9 * r, 0, TAU); ctx.fill(); ctx.stroke(); }
     ctx.translate(P.x, P.y); ctx.rotate(P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.moveTo(11 * r, 0); ctx.lineTo(-7 * r, -7 * r); ctx.lineTo(-3 * r, 0); ctx.lineTo(-7 * r, 7 * r); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
+  // ------------------------------------------------------------------ world atlas (press M): every district, the highways and the Metro on one map
+  const ATLAS = { downtown: { x: 0, y: 0 }, grove: { x: 16, y: 0 }, harbor: { x: 2, y: 16 }, heights: { x: 3, y: -14 }, country: { x: -14, y: -1 }, pinecrest: { x: -10, y: -12 }, park: { x: -10, y: -24 } };
+  const ALINK = [['hw1', 10, 4, 16, 4], ['hw2', 6, 10, 6, 16], ['hw3', 7, 0, 7, -6], ['hw4', 0, 3, -6, 3], ['hw5', -4, -12, -4, -16]];
+  function targetDist() { if (!M.run) return 'downtown'; const m = MISSIONS[M.idx], st = m.steps[M.step]; if (!st) return null; return st.travel || st.d || (st.deliver ? 'downtown' : null) || (st.escape || st.say || st.chat ? null : m.d); }
+  function drawWorldMap() {
+    ctx.fillStyle = '#0a0816'; ctx.fillRect(0, 0, W, H); label('WORLD MAP', W / 2, 40, 28, '#ffd23f');
+    const pos = (bx, by) => ({ x: W / 2 + (bx - 5) * 10.2 + 0, y: 52 + (by + 24) * 10.2 });
+    const col = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#6fae62', estate: '#58a06a', ware: '#76706a', wild: '#4f8a46', farm: '#b9a15a', forest: '#3f7a3f' };
+    // highways
+    ctx.lineCap = 'round'; for (const [id, a, b, c, d] of ALINK) { const p0 = pos(a, b), p1 = pos(c, d); ctx.strokeStyle = '#555a66'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.strokeStyle = '#e9c43a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); }
+    { const p0 = pos(-3, 3), p1 = pos(-8, -4); ctx.strokeStyle = '#555a66'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.strokeStyle = '#e9c43a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); }
+    // metro loop between stations
+    const st = STOPS.map(id => { const w = WORLDS[id], z = w.zones.find(q => q.id === 'station'), a = ATLAS[id]; return pos(a.x + z.x / B, a.y + z.y / B); });
+    ctx.strokeStyle = '#b07aff'; ctx.lineWidth = 2.5; ctx.setLineDash([3, 5]); ctx.beginPath(); st.forEach((q, k) => k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
+    const td = targetDist();
+    for (const id in ATLAS) { const w = WORLDS[id], a = ATLAS[id], p = pos(a.x, a.y), sz = w.NX * 10.2; ctx.save(); ctx.translate(p.x, p.y); ctx.scale(10.2 / B, 10.2 / B);
+      ctx.fillStyle = '#2b2e38'; ctx.fillRect(0, 0, w.NX * B, w.NY * B); for (let i = 0; i < w.NX; i++) for (let j = 0; j < w.NY; j++) { const c = w.cells[i][j]; ctx.fillStyle = col[c.type] || '#777'; ctx.fillRect(c.x, c.y, c.w, c.h); }
+      ctx.restore(); ctx.strokeStyle = id === DIST.id ? '#fff' : '#ffffff55'; ctx.lineWidth = id === DIST.id ? 2.5 : 1.5; ctx.strokeRect(p.x - 1, p.y - 1, sz + 2, w.NY * 10.2 + 2);
+      if (id === td) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3 + Math.sin(time * 5); ctx.strokeRect(p.x - 4, p.y - 4, sz + 8, w.NY * 10.2 + 8); }
+      for (const z of w.zones) { if (z.id === 'ramp') continue; const zx = p.x + z.x * 10.2 / B, zy = p.y + z.y * 10.2 / B; ctx.fillStyle = z.col || '#fff'; ctx.beginPath(); ctx.arc(zx, zy, z.id === 'station' ? 3.5 : 2.2, 0, TAU); ctx.fill(); if (z.id === 'station') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); } }
+      label(DISTS[id].name.toUpperCase(), p.x + sz / 2, p.y - 7, 11, id === td ? '#ffd23f' : '#e8e8f0'); }
+    // you
+    let yp; if (!HWY) yp = pos(ATLAS[DIST.id].x + P.x / B, ATLAS[DIST.id].y + P.y / B); else { const L = ALINK.find(q => q[0] === DIST.id), f = clamp(P.x / WORLD, 0, 1); if (DIST.id === 'hw4' && DIST.exitFlag) {} const a0 = pos(L[1], L[2]), a1 = pos(L[3], L[4]); yp = { x: a0.x + (a1.x - a0.x) * f, y: a0.y + (a1.y - a0.y) * f }; }
+    if (!HWY) { const o = curObjective(); if (o && !o.none && !o.enemy && o.x !== undefined) { const q = pos(ATLAS[DIST.id].x + o.x / B, ATLAS[DIST.id].y + o.y / B); ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, TAU); ctx.fill(); ctx.stroke(); } }
+    ctx.save(); ctx.translate(yp.x, yp.y); ctx.rotate(HWY ? 0 : P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -5); ctx.lineTo(-2, 0); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 6); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(yp.x, yp.y, 9, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+    // side panels
+    rrect(16, 70, 190, 150, 12, 'rgba(255,255,255,.07)'); label('LEGEND', 111, 94, 13, '#ffd23f'); const lg = [['#fff', 'You'], ['#ffd23f', 'Objective'], ['#b07aff', 'Metro loop'], ['#e9c43a', 'Highway']]; lg.forEach((q, k) => { ctx.fillStyle = q[0]; ctx.fillRect(30, 108 + k * 24, 16, 6); label(q[1], 56, 116 + k * 24, 13, '#dde', 'left'); });
+    rrect(W - 206, 70, 190, 150, 12, 'rgba(255,255,255,.07)'); label('YOU ARE IN', W - 111, 94, 12, '#aab'); label(DIST.name, W - 111, 116, 13, '#fff'); label('OBJECTIVE', W - 111, 150, 12, '#aab'); const o2 = curObjective(); ctx.font = '12px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; wrapC(o2 ? o2.text : 'None', W - 111, 170, 172, 15);
+    label('Z: zoom into this district   ·   M or Esc: close', W / 2, H - 20, 14, '#aab');
+  }
+  function wrapC(t, x, y, mw, lh) { const words = t.split(' '); let line = ''; for (const w of words) { const test = line + w + ' '; if (ctx.measureText(test).width > mw && line) { ctx.fillText(line, x, y); line = w + ' '; y += lh; } else line = test; } ctx.fillText(line, x, y); }
   function drawHold() { if (!hold) return; rrect(W / 2 - 120, H - 138, 240, 38, 10, 'rgba(12,8,24,.88)', '#ff9a3a', 2); ctx.fillStyle = '#ff9a3a'; ctx.fillRect(W / 2 - 112, H - 112, 224 * clamp(hold.t / hold.need, 0, 1), 8); label(hold.label, W / 2, H - 121, 13, '#fff'); }
 
   // ------------------------------------------------------------------ buildings you can walk into (the world pauses while you are inside)
@@ -1046,7 +1079,50 @@
       const gx = ex.x - 230; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(gx - 128, ry - 64, 260, 46); ctx.fillStyle = '#2a7a4a'; ctx.fillRect(gx - 130, ry - 68, 260, 46); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(gx - 126, ry - 64, 252, 38); label('EXIT  v  Pinecrest Estates', gx, ry - 48, 13, '#fff'); label('and Redwood National Park', gx, ry - 31, 12, '#cfe', 'center'); ctx.fillStyle = '#777'; ctx.fillRect(gx - 70, ry - 22, 6, 20); ctx.fillRect(gx + 64, ry - 22, 6, 20); }
     const h = HW[DIST.id]; for (let sx = 700; sx < WORLD; sx += 2400) { if (sx < x0 - 200 || sx > x1 + 200) continue; for (const [dx, txt] of [[0, DISTS[h.b].name + '  >'], [1100, '<  ' + DISTS[h.a].name]]) { const x = sx + dx; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 108, ry - 58, 220, 40); ctx.fillStyle = '#2a7a4a'; ctx.fillRect(x - 110, ry - 62, 220, 40); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(x - 106, ry - 58, 212, 32); label(txt, x, ry - 36, 14, '#fff'); ctx.fillStyle = '#777'; ctx.fillRect(x - 60, ry - 22, 6, 18); ctx.fillRect(x + 54, ry - 22, 6, 18); } }
   }
+  const hh = (a, b, c) => { const n = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return n - Math.floor(n); };
+  function soft(cx, cy, rx, ry, c0) { ctx.save(); ctx.translate(cx, cy); ctx.scale(rx, ry); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, c0); g.addColorStop(0.7, c0); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2); ctx.restore(); }
+  function drawNatural(x0, y0, x1, y1) {
+    ctx.fillStyle = '#5b8e4c'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    for (let gx = Math.floor(x0 / 150) * 150; gx < x1; gx += 150) for (let gy = Math.floor(y0 / 150) * 150; gy < y1; gy += 150) {
+      const px = gx + hh(gx, gy, 1) * 150, py = gy + hh(gx, gy, 2) * 150, r = 70 + hh(gx, gy, 3) * 80, dk = hh(gx, gy, 4) < 0.5;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, dk ? 'rgba(36,76,40,.34)' : 'rgba(160,200,100,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(px - r, py - r, r * 2, r * 2); }
+    const i0 = clamp(Math.floor(x0 / B), 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
+    const isW = (i, j) => i >= 0 && j >= 0 && i < NX && j < NY && cells[i][j].type === 'water';
+    for (let pass = 0; pass < 2; pass++) for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = cells[i][j]; if (c.type !== 'water') continue;
+      const e = pass === 0 ? 12 : 0, fill = pass === 0 ? '#dccf9e' : null;
+      if (pass === 1) { const wg = ctx.createLinearGradient(c.x, c.y, c.x, c.y + c.h); wg.addColorStop(0, '#3f9fd8'); wg.addColorStop(1, '#2a74b8'); ctx.fillStyle = wg; } else ctx.fillStyle = fill;
+      ctx.beginPath(); ctx.roundRect(c.x + 8 - e, c.y + 8 - e, c.w - 16 + 2 * e, c.h - 16 + 2 * e, 46 + e); ctx.fill();
+      for (const [di, dj] of [[1, 0], [0, 1]]) if (isW(i + di, j + dj)) { const n = cells[i + di][j + dj]; if (di) ctx.fillRect(c.x + c.w - 30, c.y + 30 - e, n.x - (c.x + c.w) + 60, c.h - 60 + 2 * e); else ctx.fillRect(c.x + 30 - e, c.y + c.h - 30, c.w - 60 + 2 * e, n.y - (c.y + c.h) + 60); } }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = cells[i][j], t = c.type;
+      if (t === 'water') { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; for (let k = 0; k < 7; k++) { const rx = c.x + 40 + hh(i, j, 20 + k) * (c.w - 80), ry = c.y + 40 + hh(i, j, 30 + k) * (c.h - 80), rr = 8 + hh(i, j, 40 + k) * 10 + Math.sin(time * 1.4 + k) * 1.5; ctx.beginPath(); ctx.arc(rx, ry, rr, 0.3, 2.6); ctx.stroke(); }
+        for (let k = 0; k < 5; k++) { const rx = c.x + 30 + hh(i, j, 50 + k) * (c.w - 60), ry = c.y + 30 + hh(i, j, 60 + k) * (c.h - 60); ctx.fillStyle = '#3f9a4a'; ctx.beginPath(); ctx.arc(rx, ry, 6, 0.3, TAU - 0.3); ctx.lineTo(rx, ry); ctx.fill(); } continue; }
+      if (t === 'wild') continue;
+      if (t === 'park') { soft(c.x + c.w / 2, c.y + c.h / 2, c.w * 0.62, c.h * 0.62, 'rgba(150,200,100,.3)');
+        const wob = (hh(i, j, 5) - 0.5) * 80; ctx.lineCap = 'round'; for (const [w, col] of [[22, '#b6a47a'], [16, '#d2c08f']]) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(c.x, c.y + c.h / 2 + wob * 0.3); ctx.bezierCurveTo(c.x + c.w * 0.3, c.y + c.h / 2 + wob, c.x + c.w * 0.65, c.y + c.h / 2 - wob, c.x + c.w, c.y + c.h / 2 + wob * 0.2); if (hh(i, j, 6) > 0.4) { ctx.moveTo(c.x + c.w / 2 + wob * 0.4, c.y); ctx.quadraticCurveTo(c.x + c.w / 2 - wob, c.y + c.h * 0.5, c.x + c.w / 2 + wob * 0.3, c.y + c.h); } ctx.stroke(); } ctx.lineCap = 'butt';
+        const fc = ['#ffe27a', '#ff9ac8', '#ffffff', '#c9a0ff']; for (let k = 0; k < 34; k++) { ctx.fillStyle = fc[k % 4]; ctx.beginPath(); ctx.arc(c.x + 14 + hh(i, j, 70 + k) * (c.w - 28), c.y + 14 + hh(i, j, 110 + k) * (c.h - 28), 2.2, 0, TAU); ctx.fill(); } }
+      else if (t === 'forest') { soft(c.x + c.w / 2, c.y + c.h / 2, c.w * 0.64, c.h * 0.64, 'rgba(28,66,34,.22)');
+        for (let k = 0; k < 16; k++) { const bx = c.x + 16 + hh(i, j, 10 + k) * (c.w - 32), by = c.y + 16 + hh(i, j, 80 + k) * (c.h - 32), r = 6 + hh(i, j, 140 + k) * 9; ctx.fillStyle = '#2c6a34'; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill(); ctx.fillStyle = '#4e9446'; ctx.beginPath(); ctx.arc(bx - r * 0.25, by - r * 0.3, r * 0.6, 0, TAU); ctx.fill(); }
+        for (let k = 0; k < 3; k++) { const rx = c.x + 30 + hh(i, j, 200 + k) * (c.w - 60), ry = c.y + 30 + hh(i, j, 210 + k) * (c.h - 60); ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(rx + 3, ry + 4, 13, 8, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#8c9094'; ctx.beginPath(); ctx.ellipse(rx, ry, 12, 8, 0.3, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.ellipse(rx - 3, ry - 3, 5, 3, 0.3, 0, TAU); ctx.fill(); }
+        ctx.save(); ctx.translate(c.x + c.w * (0.3 + hh(i, j, 220) * 0.4), c.y + c.h * (0.3 + hh(i, j, 230) * 0.4)); ctx.rotate(hh(i, j, 240) * 3); ctx.fillStyle = '#6b4a2c'; ctx.beginPath(); ctx.roundRect(-30, -5, 60, 10, 5); ctx.fill(); ctx.fillStyle = '#8a6a44'; ctx.beginPath(); ctx.ellipse(30, 0, 4, 5, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+      else if (t === 'farm') { ctx.fillStyle = '#cdb663'; ctx.beginPath(); ctx.roundRect(c.x + 12, c.y + 12, c.w - 24, c.h - 24, 14); ctx.fill(); ctx.strokeStyle = 'rgba(120,90,30,.4)'; ctx.lineWidth = 4; for (let a = 26; a < c.h - 20; a += 14) { ctx.beginPath(); ctx.moveTo(c.x + 18, c.y + a); ctx.lineTo(c.x + c.w - 18, c.y + a); ctx.stroke(); } ctx.strokeStyle = '#3f6e38'; ctx.lineWidth = 8; ctx.beginPath(); ctx.roundRect(c.x + 8, c.y + 8, c.w - 16, c.h - 16, 18); ctx.stroke(); }
+      else soft(c.x + c.w / 2, c.y + c.h / 2, c.w * 0.62, c.h * 0.62, 'rgba(120,170,90,.45)'); }
+    // roads: gravel shoulder, asphalt, edge lines, bridges over water
+    const vs = [], hs = []; for (let k = 1; k < NX; k++) vs.push(k * B); for (let k = 1; k < NY; k++) hs.push(k * B);
+    const ya = Math.max(0, y0), yb = Math.min(WORLDY, y1), xa = Math.max(0, x0), xb = Math.min(WORLD, x1);
+    ctx.fillStyle = 'rgba(150,132,92,.45)'; for (const L of vs) ctx.fillRect(L - R / 2 - 4, ya, R + 8, yb - ya); for (const L of hs) ctx.fillRect(xa, L - R / 2 - 4, xb - xa, R + 8);
+    ctx.fillStyle = '#4a4c52'; for (const L of vs) ctx.fillRect(L - R / 2, ya, R, yb - ya); for (const L of hs) ctx.fillRect(xa, L - R / 2, xb - xa, R);
+    ctx.fillStyle = 'rgba(255,255,255,.4)'; for (const L of vs) { ctx.fillRect(L - R / 2 + 4, ya, 2, yb - ya); ctx.fillRect(L + R / 2 - 6, ya, 2, yb - ya); } for (const L of hs) { ctx.fillRect(xa, L - R / 2 + 4, xb - xa, 2); ctx.fillRect(xa, L + R / 2 - 6, xb - xa, 2); }
+    ctx.fillStyle = '#4a4c52'; for (const a of vs) for (const b of hs) ctx.fillRect(a - R / 2, b - R / 2, R, R);
+    ctx.fillStyle = '#d9b834'; for (const L of vs) for (let y = Math.max(0, Math.floor(y0 / 40) * 40); y < Math.min(WORLDY, y1); y += 40) { if (Math.abs(((y + B / 2) % B) - B / 2) < 58) continue; ctx.fillRect(L - 2, y, 4, 22); }
+    for (const L of hs) for (let x = Math.max(0, Math.floor(x0 / 40) * 40); x < Math.min(WORLD, x1); x += 40) { if (Math.abs(((x + B / 2) % B) - B / 2) < 58) continue; ctx.fillRect(x, L - 2, 22, 4); }
+    // roadside tufts and bushes break up the straight road edges
+    const tuft = (x, y, k) => { if (hh(x, y, k) < 0.35) return; const ci = clamp(Math.floor(x / B), 0, NX - 1), cj = clamp(Math.floor(y / B), 0, NY - 1); if (cells[ci][cj].type === 'water') return; const r = 4 + hh(x, y, k + 1) * 7; ctx.fillStyle = hh(x, y, k + 2) < 0.5 ? '#3c7a3a' : '#4f8e44'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.5, 0, TAU); ctx.fill(); };
+    for (const L of vs) for (let y = Math.floor(ya / 34) * 34; y < yb; y += 34) { if (Math.abs(((y + B / 2) % B) - B / 2) < 62) continue; tuft(L - R / 2 - 6 - hh(L, y, 3) * 8, y + hh(L, y, 4) * 20, 7); tuft(L + R / 2 + 6 + hh(L, y, 5) * 8, y + hh(L, y, 6) * 20, 9); }
+    for (const L of hs) for (let x = Math.floor(xa / 34) * 34; x < xb; x += 34) { if (Math.abs(((x + B / 2) % B) - B / 2) < 62) continue; tuft(x + hh(x, L, 3) * 20, L - R / 2 - 6 - hh(x, L, 4) * 8, 7); tuft(x + hh(x, L, 5) * 20, L + R / 2 + 6 + hh(x, L, 6) * 8, 9); }
+    ctx.fillStyle = '#6b4a2c'; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { if (!isW(i, j)) continue; if (isW(i + 1, j)) { const L = (i + 1) * B; ctx.fillRect(L - R / 2 - 4, cells[i][j].y + 30, 5, cells[i][j].h - 60); ctx.fillRect(L + R / 2 - 1, cells[i][j].y + 30, 5, cells[i][j].h - 60); } if (isW(i, j + 1)) { const L = (j + 1) * B; ctx.fillRect(cells[i][j].x + 30, L - R / 2 - 4, cells[i][j].w - 60, 5); ctx.fillRect(cells[i][j].x + 30, L + R / 2 - 1, cells[i][j].w - 60, 5); } }
+  }
   function drawGround(x0, y0, x1, y1) {
+    if (!HWY && DISTS[DIST.id].natural) return drawNatural(x0, y0, x1, y1);
     ctx.fillStyle = HWY ? '#4f8a46' : '#3a3d47'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     const i0 = clamp(Math.floor(x0 / B) - 0, 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -1377,7 +1453,7 @@ if (!HWY) {
   cv.addEventListener('wheel', ev => { if (state === S.PLAY) { P.swap = ev.deltaY > 0 ? 1 : -1; ev.preventDefault(); } }, { passive: false });
   window.addEventListener('keydown', ev => {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault(); if (ev.repeat) return; keys.add(ev.code); ac();
-    if (ev.code === 'KeyN') muted = !muted; if (ev.code === 'KeyM' && state === S.PLAY && !INT) { showMap = !showMap; ev.preventDefault(); } else if (ev.code === 'Escape' && showMap) showMap = false;
+    if (ev.code === 'KeyN') muted = !muted; if (ev.code === 'KeyZ' && showMap) mapMode = mapMode === 'world' ? 'local' : 'world'; if (ev.code === 'KeyM' && state === S.PLAY && !INT) { showMap = !showMap; if (showMap) mapMode = 'world'; ev.preventDefault(); } else if (ev.code === 'Escape' && showMap) showMap = false;
     if (state === S.MENU && (ev.code === 'Enter')) startGame(false);
     else if (state === S.PLAY) { if (ev.code === 'KeyE') inp.act = true; else if (ev.code === 'KeyQ') P.swap = 1; else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') inp.pick = +ev.code.slice(5) - 1; else if (ev.code === 'Digit0') inp.pick = 99; else if (ev.code === 'KeyP' || ev.code === 'Escape') { state = S.PAUSE; engine(false, 0); } }
     else if (state === S.TALK) { if (ev.code === 'Escape') { state = S.PLAY; talk = null; } else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') chooseTalk(+ev.code.slice(5) - 1); }
