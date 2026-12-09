@@ -1,4 +1,4 @@
-/* WANTED - a top-down open-world action game set in Neon Bay (cartoon action, 12+: no blood, knocked-out characters see stars). */
+/* WANTED - a top-down open-world action game set in Greater Neon Bay, a Seattle-style metro region (cartoon action, 12+: no blood, knocked-out characters see stars). The map comes from bay.js. */
 (() => {
   'use strict';
   const cv = document.getElementById('game'), ctx = cv.getContext('2d'), W = 960, H = 640, TAU = Math.PI * 2;
@@ -24,29 +24,13 @@
     eng.g.gain.value = on ? 0.018 : 0; eng.o.frequency.value = 55 + sp * 120;
   }
 
-  // ------------------------------------------------------------------ the city: 10 x 10 blocks, roads on the grid lines
+  // ------------------------------------------------------------------ the region: 60 x 78 blocks, roads on the grid lines (only where there is something to connect)
   const B = 320, R = 88, INS = 20, LANE = 22;
   let NX = 10, NY = 10, WORLD = 3200, WORLDY = 3200, HWY = false, DIST = null;   // the district you are in (each district is its own grid of blocks)
-  // Four districts, far apart: you reach them by Metro (fast, $25) or by driving a long highway. Each district is its own grid of blocks.
-  const HW = { hw1: { a: 'downtown', b: 'grove' }, hw2: { a: 'downtown', b: 'harbor' }, hw3: { a: 'downtown', b: 'heights' }, hw4: { a: 'downtown', b: 'country' }, hw5: { a: 'pinecrest', b: 'park' } };
-  const harborWater = []; for (let i = 0; i < 8; i++) for (let j = 6; j < 8; j++) harborWater.push(i + ',' + j);
-  const DISTS = {
-    downtown: { name: 'Downtown Neon Bay', N: 10, seed: 7, mix: [['bld', 0.6], ['park', 0.12], ['plaza', 0.11], ['lot', 0.17]], tags: 0.35, atms: 0.14,
-      special: { '4,4': 'police', '6,2': 'hospital', '2,5': 'gun', '7,6': 'safe', '3,2': 'garage', '5,7': 'bank', '8,3': 'mall', '4,6': 'station', '5,3': 'tower' }, water: ['0,7', '0,8', '0,9', '1,8', '1,9', '2,9'],
-      ramps: [{ hw: 'hw1', x: 3200 - 70, y: 4 * B, dx: -1, dy: 0 }, { hw: 'hw2', x: 6 * B, y: 3200 - 70, dx: 0, dy: -1 }, { hw: 'hw3', x: 7 * B, y: 70, dx: 0, dy: 1 }, { hw: 'hw4', x: 70, y: 3 * B, dx: 1, dy: 0 }] },
-    grove: { name: 'Maple Grove', N: 8, seed: 21, mix: [['house', 0.66], ['park', 0.14], ['plaza', 0.06], ['lot', 0.06], ['bld', 0.08]], tags: 0.5, atms: 0,
-      special: { '3,3': 'station' }, ramps: [{ hw: 'hw1', x: 70, y: 4 * B, dx: 1, dy: 0 }] },
-    harbor: { name: 'Port Rusty', N: 8, seed: 33, mix: [['ware', 0.42], ['dock', 0.2], ['lot', 0.18], ['bld', 0.2]], tags: 0.4, atms: 0.05,
-      special: { '3,2': 'station', '5,3': 'fence', '1,3': 'chop', '4,5': 'dock' }, water: harborWater, ramps: [{ hw: 'hw2', x: 4 * B, y: 70, dx: 0, dy: 1 }] },
-    heights: { name: 'Hillcrest Heights', N: 8, seed: 45, mix: [['estate', 0.62], ['park', 0.22], ['plaza', 0.08], ['bld', 0.08]], tags: 0, atms: 0,
-      special: { '3,3': 'station', '4,4': 'manor' }, ramps: [{ hw: 'hw3', x: 4 * B, y: 8 * B - 70, dx: 0, dy: -1 }] },
-    country: { natural: true, name: 'Willow Creek Countryside', N: 8, seed: 57, mix: [['farm', 0.5], ['forest', 0.32], ['park', 0.18]], tags: 0, atms: 0, special: {}, ramps: [{ hw: 'hw4', x: 8 * B - 70, y: 4 * B, dx: -1, dy: 0 }] },
-    pinecrest: { name: 'Pinecrest Estates', N: 8, seed: 63, mix: [['estate', 0.6], ['park', 0.25], ['plaza', 0.05], ['bld', 0.1]], tags: 0, atms: 0, special: { '4,4': 'jacob' }, ramps: [{ hw: 'hw4', exit: true, name: 'Back to the highway', x: 2 * B, y: 8 * B - 70, dx: 0, dy: -1 }, { hw: 'hw5', x: 6 * B, y: 70, dx: 0, dy: 1 }] },
-    park: { natural: true, name: 'Redwood National Park', N: 8, seed: 77, mix: [['forest', 0.62], ['park', 0.38]], tags: 0, atms: 0, special: { '1,2': 'ranger' }, water: ['3,4', '4,4', '3,5', '4,5', '5,4'], ramps: [{ hw: 'hw5', x: 70, y: 4 * B, dx: 1, dy: 0 }] },
-    hw5: { name: 'Park Road to Redwood National Park', hwy: true, NX: 14, NY: 2, seed: 105, scenic: true },
-    hw4: { name: 'Highway to Willow Creek', hwy: true, NX: 24, NY: 2, seed: 104, exits: [{ x: 12 * B, to: 'pinecrest' }] },
-    hw1: { name: 'Highway to Maple Grove', hwy: true, NX: 24, NY: 2, seed: 101 }, hw2: { name: 'Highway to Port Rusty', hwy: true, NX: 24, NY: 2, seed: 102 }, hw3: { name: 'Highway to Hillcrest Heights', hwy: true, NX: 24, NY: 2, seed: 103 }
-  };
+  // One huge seamless region (a Seattle-style metro area): a big downtown, lakes and a sound crossed by bridges, freeways, suburbs, small towns, farms, a national park and mountains. See bay.js.
+  const HW = {};
+  const BAY = window.BAYGEN();
+  const DISTS = { bay: { name: 'Greater Neon Bay', NX: BAY.NX, NY: BAY.NY, bay: BAY, seed: 7, tags: 0.3, atms: 0.12, special: BAY.special } };
   const WORLDS = {}; let trans = null, rampCd = 0, clock = 0;
   function pickMix(mix, r) { let a = 0; for (const [t, p] of mix) { a += p; if (r < a) return t; } return mix[0][0]; }
   const BCOL = ['#d98c6b', '#7aa6c2', '#c9b26a', '#9a86c9', '#6bb59a', '#d26a7a', '#8fa0b5', '#e0a95a', '#b5c26a', '#c97ab0'];
@@ -54,16 +38,16 @@
   let worldSeed = 7;
   function cellRect(i, j) { const x0 = i * B + (i > 0 && !HWY ? R / 2 : 0), x1 = (i + 1) * B - (i < NX - 1 && !HWY ? R / 2 : 0), y0 = j * B + (j > 0 ? R / 2 : 0), y1 = (j + 1) * B - (j < NY - 1 ? R / 2 : 0); return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; }
   const node = (i, j) => ({ x: i * B, y: j * B });
-  const walkable = t => t !== 'water' && t !== 'wild';
+  const NOWALK = { water: 1, wild: 1, forest: 1, peak: 1, meadow: 1, farm: 1 }, walkable = t => !NOWALK[t];
   function buildWorld(id) {
     const cfg = DISTS[id]; NX = cfg.NX || cfg.N; NY = cfg.NY || cfg.N; HWY = !!cfg.hwy; WORLD = NX * B; WORLDY = NY * B;
     const SPECIAL = cfg.special || {}, WATER = new Set(cfg.water || []);
     const rng = mulberry(cfg.seed), rr = (a, b) => a + rng() * (b - a); cells = []; zones = []; jobs = [];
     for (let i = 0; i < NX; i++) { cells[i] = []; for (let j = 0; j < NY; j++) {
       const key = i + ',' + j, r = cellRect(i, j), c = { i, j, x: r.x, y: r.y, w: r.w, h: r.h, solids: [], deco: [], type: 'bld', special: null };
-      const roll = rng();
-      if (WATER.has(key)) c.type = 'water'; else if (SPECIAL[key]) { c.special = SPECIAL[key]; c.type = c.special === 'bank' ? 'arena' : c.special === 'mall' ? 'plaza' : c.special === 'dock' ? 'dock' : 'bld'; }
-      else c.type = HWY ? 'wild' : pickMix(cfg.mix, roll);
+      const roll = rng(), bt = cfg.bay ? cfg.bay.T[i][j] : null, sp = SPECIAL[key]; c.area = cfg.bay ? cfg.bay.AR[i][j] : 0;
+      if (WATER.has(key) || bt === 'water') c.type = 'water'; else if (sp) { c.special = sp.id || sp; c.spName = sp.name; c.spKey = sp.key; c.type = c.special === 'bank' ? 'arena' : c.special === 'mall' ? 'plaza' : c.special === 'dock' ? 'dock' : 'bld'; }
+      else c.type = HWY ? 'wild' : bt || pickMix(cfg.mix, roll);
       const ix = c.x + INS, iy = c.y + INS, iw = c.w - INS * 2, ih = c.h - INS * 2, cx = c.x + c.w / 2, cy = c.y + c.h / 2;
       const addB = (x, y, w, h, col, lv, extra) => { const s = Object.assign({ x, y, w, h, kind: 'bld', col, lv, sd: rng() }, extra || {}); c.solids.push(s); return s; };
       if (c.type === 'water') c.solids.push({ x: c.x, y: c.y, w: c.w, h: c.h, kind: 'water' });
@@ -90,8 +74,12 @@
       } else if (c.type === 'farm') {
         addB(ix + 8 + rng() * 60, iy + 8 + rng() * 60, 76, 54, '#b5453a', 2, {});
         for (let k = 0; k < 4; k++) { const w = 22 + Math.floor(rng() * 10); c.solids.push({ x: ix + 10 + rng() * (iw - 50), y: iy + ih * 0.6 + rng() * (ih * 0.3), w, h: w, kind: 'crate' }); }
+      } else if (c.type === 'meadow') {
+        for (let k = 0; k < 3; k++) { const tx = ix + 20 + rng() * (iw - 40), ty = iy + 20 + rng() * (ih - 40); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 14 + rng() * 10 }); }
+      } else if (c.type === 'peak') {
+        for (let k = 0; k < 9; k++) { const tx = ix + 10 + rng() * (iw - 20), ty = iy + 10 + rng() * (ih - 20); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 13 + rng() * 10 }); }
       } else if (c.type === 'forest') {
-        for (let k = 0; k < 16; k++) { const tx = ix + 10 + rng() * (iw - 20), ty = iy + 10 + rng() * (ih - 20); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 16 + rng() * 14 }); }
+        for (let k = 0; k < 14; k++) { const tx = ix + 10 + rng() * (iw - 20), ty = iy + 10 + rng() * (ih - 20); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 16 + rng() * 14 }); }
       } else if (c.type === 'wild') {
         const n = (cfg.scenic ? 8 : 3) + Math.floor(rng() * 4); for (let k = 0; k < n; k++) { const tx = c.x + 24 + rng() * (c.w - 48), ty = c.y + 24 + rng() * (c.h - 48); c.solids.push({ x: tx - 8, y: ty - 8, w: 16, h: 16, kind: 'tree', r: 16 + rng() * 12 }); }
       } else if (c.type === 'park') {
@@ -114,14 +102,34 @@
       if (!HWY && (c.type === 'bld' || c.type === 'ware') && !c.special) for (const s of c.solids) if (s.kind === 'bld' && Math.abs(s.y + s.h - (iy + ih)) < 1.5) { const q = rng(); if (q < (cfg.atms || 0)) jobs.push({ type: 'atm', x: s.x + Math.min(24, s.w / 3), y: s.y + s.h + 13, until: 0 }); else if (q < (cfg.atms || 0) + (cfg.tags || 0)) jobs.push({ type: 'tag', x: s.x + s.w * (0.3 + rng() * 0.4), y: s.y + s.h + 13, until: 0, col: Math.floor(rng() * 5) }); }
       if (HWY && cfg.exits) for (const ex of cfg.exits) c.solids = c.solids.filter(q => (q.x + q.w < ex.x - 80 - (q.r || 0) || q.x > ex.x + 80 + (q.r || 0) || q.y + q.h < B + R / 2) && !(q.y < B && q.x + q.w > ex.x - 400 && q.x < ex.x - 80));
       cells[i][j] = c;
-      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, x: zx, y: zy, r: c.special === 'chop' ? 54 : 42, name: { police: 'Police HQ', hospital: 'Neon General', gun: 'BANG & CO', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks', station: 'Metro Station', fence: "Rusty's Pawn", chop: 'Chop Shop', manor: 'Hillcrest Manor', tower: 'Skyline Tower', jacob: "Jacob's Mansion", ranger: 'Ranger Station' }[c.special], col: { police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff', station: '#6fd0ff', fence: '#c9a46a', chop: '#ff7a4a', manor: '#f0e0b0', tower: '#ff8a8a', jacob: '#ffd0a0', ranger: '#9be09b' }[c.special] }); }
+      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, key: c.spKey, x: zx, y: zy, r: c.special === 'chop' ? 54 : 42, name: c.spName || { police: 'Police HQ', hospital: 'Neon General', gun: 'BANG & CO', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks', station: 'Metro Station', fence: "Rusty's Pawn", chop: 'Chop Shop', manor: 'Hillcrest Manor', tower: 'Skyline Tower', jacob: "Jacob's Mansion", ranger: 'Ranger Station' }[c.special], col: { police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff', station: '#6fd0ff', fence: '#c9a46a', chop: '#ff7a4a', manor: '#f0e0b0', tower: '#ff8a8a', jacob: '#ffd0a0', ranger: '#9be09b' }[c.special] }); }
     } }
     for (const rp of cfg.ramps || []) { const h = HW[rp.hw], other = id === h.a ? h.b : h.a; zones.push({ id: 'ramp', hw: rp.hw, exit: !!rp.exit, x: rp.x, y: rp.y, dx: rp.dx, dy: rp.dy, r: 66, name: rp.name || ((rp.hw === 'hw5' ? 'Road to ' : 'Highway to ') + DISTS[other].name), col: '#ffd23f' }); }
+    const road = new Uint8Array((NX + 1) * (NY + 1)), roadable = t => t !== 'water' && t !== 'forest' && t !== 'peak' && t !== 'meadow', wetSolids = [];
+    if (cfg.bay) {
+      const BR = cfg.bay.road, FW = cfg.bay.fwy, BG = cfg.bay.bridge;
+      for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) for (let d = 0; d < 2; d++) {
+        if (d === 0 ? i > NX - 2 : j > NY - 2) continue;
+        const A = d === 0 ? cells[i][j - 1] : cells[i - 1][j], Bc = cells[i][j], k = i + ',' + j + ',' + d, expl = !!BR[k], wet = A.type === 'water' && Bc.type === 'water';
+        if (expl || roadable(A.type) || roadable(Bc.type)) { road[i * (NY + 1) + j] |= d === 0 ? 1 : 2; if (FW[k]) road[i * (NY + 1) + j] |= d === 0 ? 4 : 8; if (wet && BG[k]) road[i * (NY + 1) + j] |= d === 0 ? 16 : 32; }
+        else if (wet) Bc.solids.push(d === 0 ? { x: i * B + R / 2, y: j * B - R / 2, w: B - R, h: R, kind: 'water' } : { x: i * B - R / 2, y: j * B + R / 2, w: R, h: B - R, kind: 'water' });
+      }
+      for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) { if (cells[i - 1][j - 1].type === 'water' && cells[i][j - 1].type === 'water' && cells[i - 1][j].type === 'water' && cells[i][j].type === 'water') {
+        const r = (a, b) => road[a * (NY + 1) + b]; if (!((r(i, j) & 3) || (i > 1 && (r(i - 1, j) & 1)) || (j > 1 && (r(i, j - 1) & 2)))) cells[i][j].solids.push({ x: i * B - R / 2, y: j * B - R / 2, w: R, h: R, kind: 'water' }); } }
+    } else for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) road[i * (NY + 1) + j] = 3;
     jobs = jobs.filter(j => !pointSolid(j.x, j.y) && !pointSolid(j.x, j.y - 5));
-    return { id, name: cfg.name, NX, NY, hwy: HWY, cells, zones, jobs };
+    return { id, name: cfg.name, NX, NY, hwy: HWY, cells, zones, jobs, road, bay: cfg.bay || null };
   }
   function useDistrict(id) { DIST = WORLDS[id]; NX = DIST.NX; NY = DIST.NY; HWY = DIST.hwy; WORLD = NX * B; WORLDY = NY * B; cells = DIST.cells; zones = DIST.zones; jobs = DIST.jobs; }
-  const zoneBy = id => zones.find(z => z.id === id);
+  // a zone by its unique key (Skyline Tower, Neon Bank...) or, failing that, the nearest zone of that kind
+  const zoneBy = (id, x, y) => { const k = zones.find(z => z.key === id); if (k) return k; let b = null, bd = 1e12; const px = x === undefined ? P.x : x, py = y === undefined ? P.y : y; for (const z of zones) if (z.id === id) { const d = (z.x - px) * (z.x - px) + (z.y - py) * (z.y - py); if (d < bd) { bd = d; b = z; } } return b; };
+  const rdBits = (i, j) => (i < 0 || j < 0 || i > NX || j > NY) ? 0 : DIST.road[i * (NY + 1) + j];
+  // is the road from node (i,j) one block in direction d there (and not under water)?
+  function edgeOpen(i, j, d) { const ni = i + DV[d].x, nj = j + DV[d].y; if (ni < 1 || ni > NX - 1 || nj < 1 || nj > NY - 1) return false; return d === 0 ? (rdBits(i, j) & 1) > 0 : d === 1 ? (rdBits(i, j) & 2) > 0 : d === 2 ? (rdBits(i - 1, j) & 1) > 0 : (rdBits(i, j - 1) & 2) > 0; }
+  function edgeFwy(i, j, d) { return d === 0 ? (rdBits(i, j) & 4) > 0 : d === 1 ? (rdBits(i, j) & 8) > 0 : d === 2 ? (rdBits(i - 1, j) & 4) > 0 : (rdBits(i, j - 1) & 8) > 0; }
+  const nearCell = (dx, dy) => ({ i: clamp(Math.floor((P.x + dx) / B), 0, NX - 1), j: clamp(Math.floor((P.y + dy) / B), 0, NY - 1) });
+  const nodeNear = (R2) => nearNode(P.x + rnd(-R2, R2), P.y + rnd(-R2, R2));
+  const areaAt = (x, y) => { const i = clamp(Math.floor(x / B), 0, NX - 1), j = clamp(Math.floor(y / B), 0, NY - 1), c = cells[i][j]; return DIST.bay ? DIST.bay.areas[c.area] : { id: 'bay', name: DIST.name }; };
   // collision: circle against the solid rectangles of nearby blocks
   let INT = null;   // the building you are inside (null = out in the city)
   function solidsNear(x, y) { if (INT) return INT.solids; const ci = clamp(Math.floor(x / B), 0, NX - 1), cj = clamp(Math.floor(y / B), 0, NY - 1), out = []; for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const c = cells[i] && cells[i][j]; if (c) for (const s of c.solids) out.push(s); } return out; }
@@ -227,7 +235,7 @@
   function copNear(d) { for (const c of cars) if (c.kind === 'cop' && !c.dead && Math.hypot(c.x - P.x, c.y - P.y) < d) return true; for (const f of foes) if (f.fac === 'cop' && !f.ko && Math.hypot(f.x - P.x, f.y - P.y) < d) return true; return false; }
   // traffic AI: drives on the right-hand lane of the road grid, planning a path through each intersection
   function planTurn(c) {
-    const T = node(c.ti, c.tj), opts = []; for (let d = 0; d < 4; d++) { if (d === (c.dir + 2) % 4) continue; const ni = c.ti + DV[d].x, nj = c.tj + DV[d].y; if (ni >= 1 && ni <= NX - 1 && nj >= 1 && nj <= NY - 1) opts.push(d); }
+    const T = node(c.ti, c.tj), opts = []; for (let d = 0; d < 4; d++) { if (d === (c.dir + 2) % 4) continue; const ni = c.ti + DV[d].x, nj = c.tj + DV[d].y; if (edgeOpen(c.ti, c.tj, d)) opts.push(d); }
     if (!opts.length) { c.dead = 1; c.vanish = true; return; }
     const dout = (c.kind === 'cop' ? pick(opts) : (opts.includes(c.dir) && Math.random() < 0.55 ? c.dir : pick(opts))), lo = laneOff(dout), li = laneOff(c.dir);
     const E = { x: T.x + DV[dout].x * 58 + lo.x, y: T.y + DV[dout].y * 58 + lo.y };
@@ -241,8 +249,9 @@
     for (const p of peds) if (!p.ko && Math.hypot(p.x - px, p.y - py) < 24) return true;
     return false;
   }
+  const onFwy = c => { const pi = c.ti - DV[c.dir].x, pj = c.tj - DV[c.dir].y; return edgeFwy(pi, pj, c.dir); };
   function trafficAI(c, dt) {
-    let tx, ty, spd = 130 * (c.spdMul || 1);
+    let tx, ty, spd = 130 * (c.spdMul || 1) * (onFwy(c) ? 1.6 : 1);
     if (c.wps.length) { const w = c.wps[0]; tx = w.x; ty = w.y; spd = 85 * (c.spdMul || 1); if (Math.hypot(c.x - w.x, c.y - w.y) < 20) { c.wps.shift(); if (!c.wps.length && c.pend) { c.dir = c.pend.dir; c.ti = c.pend.ti; c.tj = c.pend.tj; c.pend = null; } } }
     else { const T = node(c.ti, c.tj), lo = laneOff(c.dir); tx = T.x - DV[c.dir].x * 58 + lo.x; ty = T.y - DV[c.dir].y * 58 + lo.y; if (Math.hypot(c.x - tx, c.y - ty) < 36 || (c.x - tx) * DV[c.dir].x + (c.y - ty) * DV[c.dir].y > 0) planTurn(c); if (c.wps.length) { tx = c.wps[0].x; ty = c.wps[0].y; } }
     const blocked = aheadBlocked(c, 14 + Math.abs(c.v) * 0.28); if (blocked) c.blockT = (c.blockT || 0) + dt; else c.blockT = 0;
@@ -252,15 +261,16 @@
   }
   function nearNode(x, y) { return { i: clamp(Math.round(x / B), 1, NX - 1), j: clamp(Math.round(y / B), 1, NY - 1) }; }
   function computeFlow() {
-    const g = nearNode(P.x, P.y); flow = []; for (let i = 0; i <= NX; i++) flow.push(new Array(NY + 1).fill(999)); flow[g.i][g.j] = 0; const q = [[g.i, g.j]];
-    while (q.length) { const [i, j] = q.shift(); for (const d of DV) { const a = i + d.x, b = j + d.y; if (a >= 1 && a <= NX - 1 && b >= 1 && b <= NY - 1 && flow[a][b] === 999) { flow[a][b] = flow[i][j] + 1; q.push([a, b]); } } }
+    let g = nearNode(P.x, P.y); for (let r = 1; r <= 4 && !(edgeOpen(g.i, g.j, 0) || edgeOpen(g.i, g.j, 1) || edgeOpen(g.i, g.j, 2) || edgeOpen(g.i, g.j, 3)); r++) { let f = null; for (let a = -r; a <= r && !f; a++) for (let b = -r; b <= r && !f; b++) { const ni = g.i + a, nj = g.j + b; if (ni >= 1 && ni <= NX - 1 && nj >= 1 && nj <= NY - 1 && [0, 1, 2, 3].some(d => edgeOpen(ni, nj, d))) f = { i: ni, j: nj }; } if (f) g = f; }
+    flow = []; for (let i = 0; i <= NX; i++) flow.push(new Int16Array(NY + 1).fill(999)); flow[g.i][g.j] = 0; const q = [[g.i, g.j]];
+    for (let h = 0; h < q.length; h++) { const i = q[h][0], j = q[h][1]; for (let k = 0; k < 4; k++) { const a = i + DV[k].x, b = j + DV[k].y; if (edgeOpen(i, j, k) && flow[a][b] === 999) { flow[a][b] = flow[i][j] + 1; q.push([a, b]); } } }
   }
   function copAI(c, dt) {
     const d = Math.hypot(P.x - c.x, P.y - c.y), star = stars(); let tx = P.x, ty = P.y;
     if (!(d < 280 && los(c, P))) {
       const n = nearNode(c.x, c.y), here = flow ? flow[n.i][n.j] : 0; let best = null, bv = here;
-      for (const dd of DV) { const a = n.i + dd.x, b = n.j + dd.y; if (flow && a >= 1 && a <= NX - 1 && b >= 1 && b <= NY - 1 && flow[a][b] < bv) { bv = flow[a][b]; best = { x: a * B, y: b * B }; } }
-      if (best) { tx = best.x; ty = best.y; } else if (here !== 0) { tx = n.i * B; ty = n.j * B; }
+      for (let kd = 0; kd < 4; kd++) { const dd = DV[kd], a = n.i + dd.x, b = n.j + dd.y; if (flow && edgeOpen(n.i, n.j, kd) && flow[a][b] < bv) { bv = flow[a][b]; best = { x: a * B, y: b * B }; } }
+      if (best) { tx = best.x; ty = best.y; } else if (here !== 0 && here < 999) { tx = n.i * B; ty = n.j * B; }
     }
     if (!P.veh && d < 230 && c.cops > 0) { c.v *= Math.pow(0.1, dt); if (Math.abs(c.v) < 40) dropCops(c); }
     const want = Math.atan2(ty - c.y, tx - c.x); let thr = 1, str = clamp(angDiff(want, c.a) * 2.6, -1, 1);
@@ -275,8 +285,8 @@
     const n = c.cops; c.cops = 0; for (let k = 0; k < n; k++) { const a = c.a + (k ? -1.6 : 1.6), swat = c.m === 'swat'; foes.push({ x: c.x + Math.cos(a) * 34, y: c.y + Math.sin(a) * 34, r: 10, hp: swat ? 85 : 45, max: swat ? 85 : 45, fac: 'cop', kind: swat ? 'swat' : 'cop', cd: rnd(0.5, 1.5), ko: 0, a: 0, anim: 0, burst: 0, vx: 0, vy: 0 }); }
   }
   function spawnTraffic() {
-    for (let t = 0; t < 12; t++) {
-      const i = rint(1, NX - 1), j = rint(1, NY - 1), d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (ni < 1 || ni > NX - 1 || nj < 1 || nj > NY - 1) continue;
+    for (let t = 0; t < 24; t++) {
+      const q0 = nodeNear(1500), i = q0.i, j = q0.j, d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (!edgeOpen(i, j, d)) continue;
       const f = rnd(0.2, 0.8), lo = laneOff(d), x = i * B + DV[d].x * B * f + lo.x, y = j * B + DV[d].y * B * f + lo.y; if (Math.hypot(x - P.x, y - P.y) < 520 || Math.hypot(x - P.x, y - P.y) > 1500) continue;
       if (cars.some(o => Math.hypot(o.x - x, o.y - y) < 70)) continue;
       const r = Math.random(), model = r < 0.3 ? 'sedan' : r < 0.55 ? 'hatch' : r < 0.7 ? 'van' : r < 0.85 ? 'taxi' : 'sports'; const c = mkCar(x, y, d * Math.PI / 2, model, 'traffic'); c.dir = d; c.ti = ni; c.tj = nj; c.v = 90; cars.push(c); return c;
@@ -284,8 +294,8 @@
   }
   function spawnCop(swat) {
     if (HWY) { for (let t = 0; t < 8; t++) { const sg = Math.random() < 0.5 ? 1 : -1, x = clamp(P.x + sg * rnd(650, 1100), 100, WORLD - 100), d = sg > 0 ? 2 : 0, y = B + laneOff(d).y; if (Math.abs(x - P.x) < 560 || cars.some(o => Math.hypot(o.x - x, o.y - y) < 70)) continue; const c = mkCar(x, y, d * Math.PI / 2, swat ? 'swat' : 'cop', 'cop'); c.cops = swat ? 3 : 2; c.dir = d; cars.push(c); return c; } return null; }
-    for (let t = 0; t < 16; t++) {
-      const i = rint(1, NX - 1), j = rint(1, NY - 1), d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (ni < 1 || ni > NX - 1 || nj < 1 || nj > NY - 1) continue;
+    for (let t = 0; t < 30; t++) {
+      const q0 = nodeNear(1300), i = q0.i, j = q0.j, d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (!edgeOpen(i, j, d)) continue;
       const f = rnd(0.2, 0.8), x = i * B + DV[d].x * B * f, y = j * B + DV[d].y * B * f; const dd = Math.hypot(x - P.x, y - P.y); if (dd < 560 || dd > 1300) continue;
       if (cars.some(o => Math.hypot(o.x - x, o.y - y) < 70)) continue;
       const c = mkCar(x, y, Math.atan2(P.y - y, P.x - x), swat ? 'swat' : 'cop', 'cop'); c.cops = swat ? 3 : 2; c.dir = d; cars.push(c); return c;
@@ -303,7 +313,7 @@
   }
   function spawnPed() {
     for (let t = 0; t < 10; t++) {
-      const i = rint(0, NX - 1), j = rint(0, NY - 1); if (!walkable(cells[i][j].type)) continue; const n = { i, j, k: rint(0, 3) }, p0 = pnPos(n), nx = pnNext(n, null); if (!nx) continue;
+      const q0 = nearCell(rnd(-1100, 1100), rnd(-1100, 1100)), i = q0.i, j = q0.j; if (!walkable(cells[i][j].type)) continue; const n = { i, j, k: rint(0, 3) }, p0 = pnPos(n), nx = pnNext(n, null); if (!nx) continue;
       const dd = Math.hypot(p0.x - P.x, p0.y - P.y); if (dd < 480 || dd > 1100) continue;
       peds.push({ x: p0.x, y: p0.y, r: 9, hp: 20, n: nx, prev: n, tx: pnPos(nx).x, ty: pnPos(nx).y, sp: rnd(28, 50), skin: pick(SKIN), shirt: pick(SHIRT), hair: pick(['#222', '#5a3a1e', '#c9a14a', '#8a2b2b', '#444']), ko: 0, fear: 0, a: 0, anim: rnd(0, 6), vx: 0, vy: 0, fx: 0, fy: 0 }); return;
     }
@@ -416,7 +426,7 @@
   // ------------------------------------------------------------------ pickups, spawning and the police
   function spawnItem() {
     if (HWY) return;
-    for (let t = 0; t < 8; t++) { const i = rint(0, NX - 1), j = rint(0, NY - 1); if (!walkable(cells[i][j].type)) continue; const q = pnPos({ i, j, k: rint(0, 3) }); const x = q.x + rnd(-30, 30), y = q.y + rnd(-30, 30); const d = Math.hypot(x - P.x, y - P.y); if (d < 200 || d > 1300 || pointSolid(x, y)) continue;
+    for (let t = 0; t < 10; t++) { const q0 = nearCell(rnd(-1300, 1300), rnd(-1300, 1300)), i = q0.i, j = q0.j; if (!walkable(cells[i][j].type)) continue; const q = pnPos({ i, j, k: rint(0, 3) }); const x = q.x + rnd(-30, 30), y = q.y + rnd(-30, 30); const d = Math.hypot(x - P.x, y - P.y); if (d < 200 || d > 1300 || pointSolid(x, y)) continue;
       const r = Math.random(), it = { x, y }; if (r < 0.34) { it.t = 'cash'; it.v = rint(10, 45); } else if (r < 0.62) it.t = 'health'; else if (r < 0.82) it.t = 'armor'; else it.t = 'ammo'; items.push(it); return; }
   }
   function updateItems(dt) {
@@ -462,100 +472,106 @@
   // ------------------------------------------------------------------ missions
   const MISSIONS = []; let M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0 };
   function buildMissions() {
-    MISSIONS.length = 0; const Z = (d, id) => WORLDS[d].zones.find(q => q.id === id), nd = (i, j) => node(i, j);
-    const gz = Z('downtown', 'garage'), dz = Z('harbor', 'dock'), mn = Z('heights', 'manor');
-    const tw = Z('downtown', 'tower');
-    const GOLD = { x: 6 * B - 40, y: 5 * B + 24, a: Math.PI / 2, model: 'sports', col: '#ffcc00' };
-    MISSIONS.push({ name: "JACOB'S MANSION", d: 'downtown', start: tw, reward: 600, haul: true, steps: [
-      { say: 'BOSS: Welcome to my tower, rookie. All you have is your fists, so listen close. A man called Jacob owns a mansion out in the countryside. Rich, careless, and in my way.' },
-      { say: 'BOSS: Take a car (just steal one) and drive the highway out of town to the west. Halfway down, take the exit toward the national park. Jacob lives in the rich neighborhood on the way. No train goes there.' },
-      { say: 'BOSS: Rob Jacob, then run. And listen: everything you take is MINE until you bring it back here. Then you get your cut. Do not come back with the cops behind you.' },
-      { travel: 'pinecrest', how: 'highway west of Downtown, then the Pinecrest exit', text: 'Drive to Pinecrest Estates' },
-      { job: 'jvault', n: 1, d: 'pinecrest', at: 'jacob', text: "Rob Jacob's mansion: crack the vault inside" },
-      { chat: 'DEX (phone): Sirens already? Whatever you took, hold on to it. The Boss pays on delivery.' },
-      { escape: 3, text: 'Run! Lose the police (3 stars)' },
-      { deliver: true, d: 'downtown', text: 'Bring the haul to the Boss at Skyline Tower' } ] });
-    MISSIONS.push({ name: 'HOT PACKAGE', d: 'downtown', start: nd(3, 5), reward: 500, steps: [
-      { say: 'BOSS: I need some stolen goods picked up and dropped across town. Quick, before anyone asks questions.' },
-      { goto: { x: 2 * B, y: 3 * B, r: 55 }, text: 'Pick up the package' },
-      { chat: 'MIA (phone): Package is hot. Do not stop for anything.' },
-      { goto: { x: 8 * B, y: 7 * B, r: 60 }, text: 'Deliver it before time runs out!', time: 110 } ] });
-    MISSIONS.push({ name: 'LOW PROFILE', d: 'downtown', start: nd(2, 2), reward: 500, haul: true, steps: [
-      { say: 'BOSS: The Velvet Crew moves its cash in an unmarked van every week. Do not hit it yet. Follow it first.' },
-      { chat: 'DEX (phone): Van leaves the warehouse on the east side. Stay about a block back. Too close and he bolts.' },
-      { tail: { x: 7 * B, y: 3 * B, secs: 35, model: 'van', col: '#c9a96a' }, text: 'Tail the Velvet Crew van (stay 100 m back)' },
-      { chat: 'DEX (phone): He made you! Do NOT let him get away!' },
-      { chase: { reuse: true, fast: 1.7, loot: 2400 }, text: 'Run the van off the road (ram it or shoot it)' },
-      { escape: 2, text: 'Witnesses! Lose the police (2 stars)' },
-      { deliver: true, d: 'downtown', text: 'Bring the haul to the Boss at Skyline Tower' } ] });
-    MISSIONS.push({ name: 'TAG TEAM', d: 'downtown', start: nd(2, 3), reward: 600, steps: [
+    MISSIONS.length = 0; const ZK = k => WORLDS.bay.zones.find(q => q.key === k), nd = (i, j) => ({ x: i * B, y: j * B });
+    const tw = ZK('tower'), mall = ZK('mall'), dock = ZK('dock'), manor = ZK('manor'), jac = ZK('jacob'), rng = ZK('ranger'), bb = ZK('bellbank');
+    const HAUL = { deliver: true, text: 'Bring the haul to the Boss at Skyline Tower' };
+    const GOLD = { x: 25 * B - 40, y: 30 * B + 24, a: 0, model: 'sports', col: '#ffcc00' };
+    MISSIONS.push({ name: 'HOT PACKAGE', start: tw, reward: 500, steps: [
+      { say: 'BOSS: Welcome to Neon Bay, rookie. All you have is your fists, so listen close. The region is huge: downtown here, Lake Washington to the east, Puget Sound to the west, towns all around. Highways and bridges tie it together.' },
+      { say: 'BOSS: First job. A package sits in Harbor Row, south of downtown. A buyer in Bellview, across the lake, is waiting for it. Grab it, take the I-90 floating bridge, and be quick.' },
+      { goto: { x: 24 * B, y: 43 * B, r: 70 }, text: 'Pick up the package in Harbor Row (south of downtown)' },
+      { chat: 'MIA (phone): Package is hot. Head for I-90 east, over the floating bridge. Do not stop for anything.' },
+      { goto: { x: 41 * B, y: 36 * B, r: 80 }, text: 'Deliver it to Bellview before time runs out! (I-90 east, over the lake)', time: 150 } ] });
+    MISSIONS.push({ name: 'TAG TEAM', start: tw, reward: 600, steps: [
       { say: 'BOSS: The Velvet Crew paints these walls. Time to show them who owns the town. Find walls with orange dashed boxes and HOLD E to spray.' },
       { job: 'tag', n: 3, text: 'Spray 3 tags on walls (orange dashed boxes)' } ] });
-    MISSIONS.push({ name: 'SMASH AND GRAB', d: 'downtown', start: nd(7, 4), reward: 400, haul: true, steps: [
+    MISSIONS.push({ name: 'LOW PROFILE', start: tw, reward: 500, haul: true, steps: [
+      { say: 'BOSS: The Velvet Crew moves its cash in an unmarked van every week out of the Harbor Row warehouses. Do not hit it yet. Follow it first.' },
+      { goto: { x: 24 * B, y: 43 * B, r: 260 }, text: 'Get to the warehouses in Harbor Row' },
+      { chat: 'DEX (phone): Van is rolling out of the lot. Stay about a block back. Too close and he bolts.' },
+      { tail: { x: 24 * B, y: 44 * B, secs: 40, model: 'van', col: '#c9a96a' }, text: 'Tail the Velvet Crew van (stay 100 m back)' },
+      { chat: 'DEX (phone): He made you! Do NOT let him get away!' },
+      { chase: { reuse: true, fast: 1.7, loot: 2400 }, text: 'Run the van off the road (ram it or shoot it)' },
+      { escape: 2, text: 'Witnesses! Lose the police (2 stars)' }, HAUL ] });
+    MISSIONS.push({ name: 'SMASH AND GRAB', start: tw, reward: 400, haul: true, steps: [
       { say: 'BOSS: The jewelry case in the Neon Mall. Dex left you a gold sports car as a getaway. Smash the case, grab the stones and be back here.' },
       { chat: 'MIA (phone): Gold car is parked just east of the tower. Keep it close, you will need it.' },
       { car: GOLD, text: 'Get in the gold car (walk up and press E)' },
       { job: 'jewel', n: 1, at: 'mall', text: 'Rob the jewelry case inside the Neon Mall (HOLD E)' },
       { chat: 'DEX (phone): Cops are inbound. Get out of there, and DRIVE.' },
-      { escape: 2, text: 'Lose the police! (2 stars)' },
-      { deliver: true, d: 'downtown', text: 'Bring the haul to the Boss at Skyline Tower' } ] });
-    MISSIONS.push({ name: 'MALL BRAWL', d: 'downtown', start: nd(8, 5), reward: 1600, steps: [
+      { escape: 2, text: 'Lose the police! (2 stars)' }, HAUL ] });
+    MISSIONS.push({ name: 'MALL BRAWL', start: tw, reward: 1600, steps: [
       { say: 'BOSS: The Velvet Crew runs the Neon Mall. Time to clear it out. A gun from BANG & CO would help.' },
-      { goto: { x: 8.5 * B, y: 3.9 * B, r: 90 }, text: 'Go to the Neon Mall (north-east)' },
-      { kill: { x: 8.5 * B, y: 3.6 * B, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'thug'] }, text: 'Knock out the Velvet Crew' },
+      { goto: { x: mall.x, y: 32 * B - 14, r: 110 }, text: 'Go to the Neon Mall' },
+      { kill: { x: mall.x, y: 31.5 * B + 70, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'thug'] }, text: 'Knock out the Velvet Crew' },
       { chat: 'MIA (phone): Reinforcements pulling up out front!' },
-      { kill: { x: 8.5 * B, y: 3.6 * B, list: ['brute', 'brute', 'thug', 'thug', 'thug'] }, text: 'Round two! More are coming' } ] });
-    MISSIONS.push({ name: 'HOUSE CALLS', d: 'downtown', start: nd(3, 6), reward: 400, haul: true, steps: [
-      { say: 'BOSS: Maple Grove is full of houses with nobody home. Get there by Metro or by driving the highway, empty them, and bring me every dollar.' },
-      { travel: 'grove', text: 'Travel to Maple Grove' },
-      { job: 'burgle', n: 3, d: 'grove', text: 'Break into 3 houses (HOLD E at a pink door ring)' },
-      { chat: 'MIA (phone): Neighbors are calling it in. Come home before the cops get there.' },
-      { deliver: true, d: 'downtown', text: 'Bring the haul to the Boss at Skyline Tower' } ] });
-    MISSIONS.push({ name: 'RUNAWAY RAT', d: 'harbor', start: nd(3, 3), reward: 2200, steps: [
-      { say: 'BOSS: A kid called Weasel is about to sing to the cops about everything. He is in Port Rusty. Make sure he never gets there.' },
-      { travel: 'harbor', text: 'Travel to Port Rusty' },
-      { chat: 'DEX (phone): Blue sports car near the docks. That is Weasel. He bolts when he sees you.' },
-      { chase: { x: 4 * B, y: 3 * B, model: 'sports', col: '#2a9df4', fast: 1.8 }, text: 'Hunt down Weasel (ram him or shoot his car)' },
-      { escape: 2, text: 'Too loud. Lose the police (2 stars)' } ] });
-    MISSIONS.push({ name: 'DOCK CLEANUP', d: 'harbor', start: nd(3, 3), reward: 1500, steps: [
-      { say: 'BOSS: The Harbor Gang runs the docks here in Port Rusty. Gear up first, then show them the door.' },
-      { goto: { x: dz.x, y: dz.y + 20, r: 80 }, text: 'Head to the docks' },
-      { kill: { x: dz.x, y: dz.y + 90, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Knock out the Harbor Gang' } ] });
-    MISSIONS.push({ name: 'CHOP SHOP', d: 'harbor', start: nd(2, 3), reward: 1600, steps: [
-      { say: 'BOSS: Rusty at the Chop Shop pays well for fast cars. Steal the red one parked on the road, then drive it into the ring in front of the shop.' },
-      { car: { x: 5 * B - 40, y: 2 * B + 24, a: Math.PI / 2, model: 'sports', col: '#e8402a' }, text: 'Steal the red sports car' },
-      { job: 'chop', n: 1, text: 'Drive it into the Chop Shop ring' },
-      { say: 'BOSS: Good. One more. The blue one by the warehouses.' },
-      { car: { x: 6 * B - 40, y: 4 * B + 24, a: Math.PI / 2, model: 'sports', col: '#2a9df4' }, text: 'Steal the blue sports car' },
-      { job: 'chop', n: 1, text: 'Chop it too' } ] });
-    MISSIONS.push({ name: 'HOT WHEELS', d: 'downtown', start: nd(6, 6), reward: 1800, steps: [
-      { say: 'BOSS: Back in Downtown. Take this red car for a spin. Heads up, the cops are watching it.' },
-      { car: { x: 7 * B - 30, y: 6 * B + 24, a: Math.PI / 2, model: 'sports', col: '#e8402a' }, text: 'Get in the red car' },
-      { escape: 3, text: 'Lose the police! (3 stars)' } ] });
-    MISSIONS.push({ name: 'BANK JOB', d: 'downtown', start: nd(5, 6), reward: 800, haul: true, steps: [
+      { kill: { x: mall.x, y: 31.5 * B + 70, list: ['brute', 'brute', 'thug', 'thug', 'thug'] }, text: 'Round two! More are coming' } ] });
+    MISSIONS.push({ name: 'BANK JOB', start: tw, reward: 800, haul: true, steps: [
       { say: 'BOSS: The Neon Bank. A proper job, with a crew. Dex is your driver, Mia watches the cameras. Walk in, hold up the teller, and bring me the take.' },
-      { chat: 'DEX (phone): I stashed a van near Fourth. Get in, drive up to the bank, and leave the engine running.' },
-      { car: { x: 4 * B - 40, y: 6 * B + 24, a: Math.PI / 2, model: 'van', col: '#6b7a99' }, text: 'Take the crew van (walk up and press E)' },
+      { chat: 'DEX (phone): I stashed a van a block south of the bank. Get in, drive up to the door, and leave the engine running.' },
+      { car: { x: 25 * B - 40, y: 35 * B + 24, a: Math.PI / 2, model: 'van', col: '#6b7a99' }, text: 'Take the crew van (walk up and press E)' },
       { job: 'rob', n: 1, at: 'bank', text: 'Hold up the teller inside the Neon Bank (HOLD E)' },
       { chat: 'MIA (phone): Alarm tripped! You have seconds. RUN!' },
-      { escape: 3, text: 'Lose the police! (3 stars) Tip: a highway is a long straight road to lose them on' },
-      { deliver: true, d: 'downtown', text: 'Bring the haul to the Boss at Skyline Tower' } ] });
-    MISSIONS.push({ name: 'HILLCREST HEIST', d: 'downtown', start: nd(7, 5), reward: 1000, haul: true, steps: [
-      { say: 'BOSS: The rich folks in Hillcrest Heights keep a vault in their manor. Take the Metro or the highway north-west, crack it, and bring it all back.' },
-      { travel: 'heights', text: 'Travel to Hillcrest Heights' },
-      { job: 'vault', n: 1, d: 'heights', at: 'manor', text: 'Crack the vault inside Hillcrest Manor' },
+      { escape: 3, text: 'Lose the police! (3 stars) Tip: a freeway is a long straight road to lose them on' }, HAUL ] });
+    MISSIONS.push({ name: 'HOUSE CALLS', start: tw, reward: 400, haul: true, steps: [
+      { say: 'BOSS: Maple Grove is full of suburban houses with nobody home. Take I-5 south, empty them, and bring me every dollar.' },
+      { goto: { x: 26 * B, y: 66 * B, r: 300 }, text: 'Drive to Maple Grove (far south, follow I-5)' },
+      { job: 'burgle', n: 3, text: 'Break into 3 houses (HOLD E at a pink door ring)' },
+      { chat: 'MIA (phone): Neighbors are calling it in. Come home before the cops get there.' }, HAUL ] });
+    MISSIONS.push({ name: 'HOT WHEELS', start: tw, reward: 1800, steps: [
+      { say: 'BOSS: Take this red car for a spin. Heads up, the cops are watching it.' },
+      { car: { x: 26 * B - 30, y: 36 * B + 24, a: Math.PI / 2, model: 'sports', col: '#e8402a' }, text: 'Get in the red car' },
+      { escape: 3, text: 'Lose the police! (3 stars)' } ] });
+    MISSIONS.push({ name: 'HILLCREST HEIST', start: tw, reward: 1000, haul: true, steps: [
+      { say: 'BOSS: The rich folks in Hillcrest Heights keep a vault in their manor, on the far shore of Lake Washington. Cross the SR-520 bridge, crack it, and bring it all back.' },
+      { goto: { x: manor.x, y: manor.y, r: 160 }, text: 'Drive to Hillcrest Manor (east, across the SR-520 bridge)' },
+      { job: 'vault', n: 1, at: 'manor', text: 'Crack the vault inside Hillcrest Manor' },
       { chat: 'MIA (phone): Silent alarm! Heights PD is two minutes out.' },
-      { escape: 2, text: 'Lose the police! (2 stars)' },
-      { deliver: true, d: 'downtown', text: 'Bring the haul to the Boss at Skyline Tower' } ] });
-    MISSIONS.push({ name: 'BIG MACK', d: 'heights', start: nd(3, 4), reward: 6000, steps: [
-      { say: 'BOSS: Big Mack and his crew moved into the manor after your little visit. Finish him.' },
-      { goto: { x: mn.x, y: mn.y, r: 90 }, text: 'Go to Hillcrest Manor' },
-      { kill: { x: mn.x, y: mn.y - 10, list: ['boss', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Defeat Big Mack and his crew' } ] });
+      { escape: 2, text: 'Lose the police! (2 stars)' }, HAUL ] });
+    MISSIONS.push({ name: 'CHOP SHOP', start: tw, reward: 1600, steps: [
+      { say: 'BOSS: Port Rusty is the big port city way down south. Rusty at the Chop Shop pays well for fast cars. Steal the red one parked on the road there, then drive it into the ring in front of the shop.' },
+      { goto: { x: 20 * B, y: 72 * B, r: 300 }, text: 'Drive to Port Rusty (far south, I-5 then keep going)' },
+      { car: { x: 21 * B - 40, y: 72 * B + 24, a: 0, model: 'sports', col: '#e8402a' }, text: 'Steal the red sports car' },
+      { job: 'chop', n: 1, text: 'Drive it into the Chop Shop ring' },
+      { say: 'BOSS: Good. One more. The blue one by the warehouses.' },
+      { car: { x: 18 * B - 30, y: 74 * B + 24, a: 0, model: 'sports', col: '#2a9df4' }, text: 'Steal the blue sports car' },
+      { job: 'chop', n: 1, text: 'Chop it too' } ] });
+    MISSIONS.push({ name: 'DOCK CLEANUP', start: tw, reward: 1500, steps: [
+      { say: 'BOSS: The Harbor Gang runs the docks in Port Rusty. Gear up first, then show them the door.' },
+      { goto: { x: dock.x, y: dock.y + 20, r: 80 }, text: 'Head to the docks' },
+      { kill: { x: dock.x, y: dock.y + 90, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Knock out the Harbor Gang' } ] });
+    MISSIONS.push({ name: 'RUNAWAY RAT', start: tw, reward: 2200, steps: [
+      { say: 'BOSS: A kid called Weasel is about to sing to the cops about everything. He is somewhere around Port Rusty. Make sure he never gets to the station.' },
+      { goto: { x: 19 * B, y: 71 * B, r: 400 }, text: 'Go to Port Rusty' },
+      { chat: 'DEX (phone): Blue sports car near the docks. That is Weasel. He bolts when he sees you.' },
+      { chase: { x: 18 * B, y: 71 * B, model: 'sports', col: '#2a9df4', fast: 1.8 }, text: 'Hunt down Weasel (ram him or shoot his car)' },
+      { escape: 2, text: 'Too loud. Lose the police (2 stars)' } ] });
+    MISSIONS.push({ name: "JACOB'S MANSION", start: tw, reward: 600, haul: true, steps: [
+      { say: 'BOSS: A man called Jacob owns a mansion in Pinecrest Estates, far to the north-east, past Bothwell. Rich, careless, and in my way.' },
+      { say: 'BOSS: Take a car, I-5 north, then I-405 and the country roads. Rob Jacob, then run. And listen: everything you take is MINE until you bring it back here. Then you get your cut. Do not come back with the cops behind you.' },
+      { goto: { x: jac.x, y: jac.y + 40, r: 200 }, text: 'Drive to Pinecrest Estates (far north-east)' },
+      { job: 'jvault', n: 1, at: 'jacob', text: "Rob Jacob's mansion: crack the vault inside" },
+      { chat: 'DEX (phone): Sirens already? Whatever you took, hold on to it. The Boss pays on delivery.' },
+      { escape: 3, text: 'Run! Lose the police (3 stars)' }, HAUL ] });
+    MISSIONS.push({ name: 'BRIDGE RUN', start: tw, reward: 2000, haul: true, steps: [
+      { say: 'BOSS: Bellview Trust, on the Eastside. Lots of tech money, lots of cameras. Dex has no car for you this time. Steal whatever you can.' },
+      { goto: { x: bb.x, y: bb.y + 40, r: 120 }, text: 'Drive to Bellview Trust (east, across the lake)' },
+      { job: 'rob', n: 1, at: 'bellbank', text: 'Hold up the teller inside Bellview Trust (HOLD E)' },
+      { chat: 'MIA (phone): The Eastside cops are fast. Get back over a bridge, it is the only way home!' },
+      { escape: 3, text: 'Lose the police! (3 stars)' }, HAUL ] });
+    MISSIONS.push({ name: 'TIMBER!', start: tw, reward: 2400, steps: [
+      { say: 'BOSS: Poachers and loggers are working Redwood National Park, all the way west across the Narrows. They are cutting into my cut. Go and clear them out.' },
+      { goto: { x: rng.x, y: rng.y, r: 180 }, text: 'Drive to Redwood National Park (far south-west, over the Narrows bridge)' },
+      { kill: { x: rng.x, y: rng.y - 20, list: ['thug', 'thug', 'thug', 'thug', 'brute', 'brute'] }, text: 'Knock out the poachers' } ] });
+    MISSIONS.push({ name: 'BIG MACK', start: tw, reward: 6000, steps: [
+      { say: 'BOSS: Big Mack and his crew moved into Hillcrest Manor after your little visit. Finish him.' },
+      { goto: { x: manor.x, y: manor.y, r: 90 }, text: 'Go to Hillcrest Manor' },
+      { kill: { x: manor.x, y: manor.y - 10, list: ['boss', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Defeat Big Mack and his crew' } ] });
   }
   function startMission() {
     const m = MISSIONS[M.idx]; M.run = true; M.mult = 1; M.step = -1; M.t = 0; M.jobs = 0; M.contact = false; M.spooked = false; M.far = 0; M.near = 0; P.haul = 0; say('MISSION: ' + m.name, '#ffd23f'); banner = { t: 'MISSION: ' + m.name, sub: '', life: 2.4 }; nextStep();
   }
-  const stepD = (m, st) => st.d || (st.escape || st.travel || st.say || st.chat ? null : m.d);
+  const stepD = () => null;
   function nextStep() { const m = MISSIONS[M.idx]; M.step++; M.t = 0; M.sayT = 0; M.spawned = false; M.jobs = 0; if (M.step >= m.steps.length) return passMission(); }
   function spawnStep(s) {
     if (s.car) { const c = mkCar(s.car.x, s.car.y, s.car.a, s.car.model, 'parked', s.car.col); c.target = true; cars.push(c); M.car = c; }
@@ -564,7 +580,7 @@
     if (s.escape) { heat = Math.max(heat, s.escape * 22 - 4); lostT = 0; for (let k = 0; k < 2; k++) spawnCop(false); }
     if (s.tail || s.chase) { const q = s.tail || s.chase; M.contact = false; M.spooked = false; M.far = 0; M.near = 0;
       if (q.reuse && M.car && !M.car.dead) { M.car.spdMul = q.fast || 1.8; M.spooked = true; M.contact = true; }
-      else { const n = nearNode(q.x, q.y); let c = null; for (let t = 0; t < 12 && !c; t++) { const d = rint(0, 3), ni = n.i + DV[d].x, nj = n.j + DV[d].y; if (ni < 1 || ni > NX - 1 || nj < 1 || nj > NY - 1) continue; const lo = laneOff(d); c = mkCar(n.i * B + DV[d].x * B * 0.25 + lo.x, n.j * B + DV[d].y * B * 0.25 + lo.y, d * Math.PI / 2, q.model || 'sports', 'traffic', q.col); c.dir = d; c.ti = ni; c.tj = nj; c.v = 60; }
+      else { const n = nearNode(q.x, q.y); let c = null; for (let t = 0; t < 12 && !c; t++) { const d = rint(0, 3), ni = n.i + DV[d].x, nj = n.j + DV[d].y; if (!edgeOpen(n.i, n.j, d)) continue; const lo = laneOff(d); c = mkCar(n.i * B + DV[d].x * B * 0.25 + lo.x, n.j * B + DV[d].y * B * 0.25 + lo.y, d * Math.PI / 2, q.model || 'sports', 'traffic', q.col); c.dir = d; c.ti = ni; c.tj = nj; c.v = 60; }
         if (c) { c.target = true; c.spdMul = s.tail ? 0.9 : 1; c.flash = 0; cars.push(c); M.car = c; } } }
   }
   function passMission() {
@@ -599,10 +615,10 @@
     else if (s.job) { if (M.jobs >= s.n) { blip(700, 0.1, 'triangle', 0.05, 1.3); nextStep(); } }
   }
   function curObjective() {
-    if (!M.run) { if (M.idx >= MISSIONS.length) return null; const m = MISSIONS[M.idx]; if (INT) return INT.id === 'tower' ? { text: 'Talk to the Boss to start: ' + m.name, none: true } : null; if (DIST.id !== 'downtown') return { text: 'Next job: ' + m.name + '  (report to the Boss in Downtown)', none: true }; const t = zoneBy('tower'); return { x: t.x, y: t.y, mission: true, text: 'Next job: ' + m.name + '  (see the Boss, Skyline Tower)' }; }
+    if (!M.run) { if (M.idx >= MISSIONS.length) return null; const m = MISSIONS[M.idx]; if (INT) return INT.id === 'tower' ? { text: 'Talk to the Boss to start: ' + m.name, none: true } : null; if (false) return { text: 'Next job: ' + m.name + '  (report to the Boss in Downtown)', none: true }; const t = zoneBy('tower'); return { x: t.x, y: t.y, mission: true, text: 'Next job: ' + m.name + '  (see the Boss, Skyline Tower)' }; }
     const m = MISSIONS[M.idx], s = m.steps[M.step]; if (!s || s.chat) return null; if (s.say) return { text: s.say, none: true, say: true };
     if (s.tail || s.chase) { const c = M.car, sd0 = stepD(m, s); if (sd0 && sd0 !== DIST.id) return { text: 'Go to ' + DISTS[sd0].name + ' (Metro station or highway ramp)', none: true }; if (!c) return { text: s.text, none: true }; const dd = Math.round(Math.hypot(c.x - P.x, c.y - P.y) / 10); return { x: c.x, y: c.y, enemy: !!s.chase, text: s.text + ' (' + dd + ' m' + (s.tail && M.contact ? ', ' + Math.max(0, Math.ceil(s.tail.secs - M.t)) + 's' : '') + ')', r: 30 }; }
-    if (s.deliver) { if (INT) return { text: s.text, none: true }; if (DIST.id !== 'downtown') return { text: 'Return to Downtown (Metro station or highway ramp) with the haul', none: true }; const t = zoneBy('tower'); return { x: t.x, y: t.y, text: s.text + ' ($' + P.haul + ')', r: 70 }; }
+    if (s.deliver) { if (INT) return { text: s.text, none: true }; if (false) return { text: 'Return to Downtown (Metro station or highway ramp) with the haul', none: true }; const t = zoneBy('tower'); return { x: t.x, y: t.y, text: s.text + ' ($' + P.haul + ')', r: 70 }; }
     if (s.travel) return { text: s.text + ' (' + (s.how || 'Metro or highway') + ')', none: true }; if (s.escape) return { text: s.text, none: true };
     const sd = stepD(m, s); if (sd && sd !== DIST.id) return { text: 'Go to ' + DISTS[sd].name + ' (Metro station or highway ramp)', none: true };
     if (INT) return { text: s.text, none: true };
@@ -617,13 +633,14 @@
     if (busted > 0) return; busted = 3.2; P.hp = 0; P.cause = stars() > 0 && copNear(300) ? 'BUSTED!' : 'KNOCKED OUT!'; if (P.veh) exitCar(true); blip(180, 0.6, 'sawtooth', 0.07, 0.4);
   }
   function respawnPlayer() {
-    if (DIST.id !== 'downtown') { useDistrict('downtown'); cars = []; peds = []; items = []; flow = null; M.spawned = false; }
+    if (INT) { if (INT.back) { P.x = INT.back.x; P.y = INT.back.y; } INT = null; }
+    if (false) { useDistrict('downtown'); cars = []; peds = []; items = []; flow = null; M.spawned = false; }
     const z = zoneBy(P.cause === 'BUSTED!' ? 'police' : 'hospital'); const fee = Math.min(P.cash, Math.max(20, Math.floor(P.cash * 0.1))); P.cash -= fee; P.x = z.x; P.y = z.y + 36; P.hp = 70; P.armor = 0; P.vx = P.vy = 0; heat = 0; lostT = 0; busted = 0; P.invul = 2;
     foes = foes.filter(f => f.fac !== 'cop' && !f.mission); bullets = []; cars = cars.filter(c => c.kind !== 'cop'); if (M.run) failMission('You were taken out.'); say(z.name + ': you were let go.   -$' + fee, '#ffb');
   }
-  function save() { try { localStorage.setItem('wantedSave', JSON.stringify({ cash: P.cash, idx: M.idx, wp: P.wp.map(w => ({ own: w.own, ammo: w.ammo })), bag: P.bag, bank: P.bank, outfit: P.outfit, armor: P.armor, dayT, kills: P.kills, flags: P.flags })); } catch (e) { /* storage blocked */ } }
+  function save() { try { localStorage.setItem('wantedSave', JSON.stringify({ cash: P.cash, idx: M.idx, wp: P.wp.map(w => ({ own: w.own, ammo: w.ammo })), bag: P.bag, bank: P.bank, outfit: P.outfit, armor: P.armor, dayT, kills: P.kills, flags: P.flags, ver: 2 })); } catch (e) { /* storage blocked */ } }
   function loadSave() {
-    try { const d = JSON.parse(localStorage.getItem('wantedSave') || 'null'); if (!d) return false; P.cash = d.cash; P.flags = d.flags || {}; syncRevenge(); applyFlags(); M.idx = clamp(d.idx | 0, 0, MISSIONS.length);
+    try { const d = JSON.parse(localStorage.getItem('wantedSave') || 'null'); if (!d) return false; P.cash = d.cash; P.flags = d.flags || {}; syncRevenge(); if (d.ver !== 2) { delete P.flags.rev; delete P.flags.revAt; } applyFlags(); M.idx = d.ver === 2 ? clamp(d.idx | 0, 0, MISSIONS.length) : 0;
       let wp = (d.wp || []).map(w => ({ own: !!w.own, ammo: w.ammo | 0 })); if (wp.length === 4) wp.unshift({ own: true, ammo: 0 });   // older saves had no fists slot
       while (wp.length < 5) wp.push({ own: false, ammo: 0 }); wp[0] = { own: true, ammo: 0 }; for (let k = 1; k < 5; k++) wp[k].ammo = Math.min(wp[k].ammo, WEAPONS[k].max); P.wp = wp;
       if (Array.isArray(d.bag)) P.bag = d.bag.slice(0, 9).concat(new Array(Math.max(0, 9 - d.bag.length)).fill(null)); else { P.bag = new Array(9).fill(null); let n = 0; for (let k = 1; k < 5; k++) if (wp[k].own) P.bag[n++] = { t: 'gun', w: k }; }
@@ -631,61 +648,49 @@
       P.armor = d.armor || 0; P.bank = d.bank || 0; P.outfit = (d.outfit | 0) % OUTFITS.length; dayT = d.dayT || 0.3; P.kills = d.kills || 0; P.w = 0; return true; } catch (e) { return false; }
   }
 
-  // ------------------------------------------------------------------ travelling between districts (Metro or the highway)
+  // ------------------------------------------------------------------ fast travel: the Link light rail
   const FARE = 25;
   function startTravel(label, fn) { trans = { t: 0, dur: 1.5, label, fn, done: false }; }
   function arrive(id, x, y, a, keepCar) {
-    INT = null; useDistrict(id); if (x < 0) x += WORLD; const car = keepCar ? P.veh : null;
+    INT = null; useDistrict('bay'); if (x < 0) x += WORLD; const car = keepCar ? P.veh : null;
     cars = car ? [car] : []; peds = []; foes = []; items = []; bullets = []; parts = []; floats = []; flow = null; flowT = 0; garageT = 0;
     P.x = x; P.y = y; P.vx = P.vy = 0; P.a = a; if (car) { car.x = x; car.y = y; car.a = a; } else P.veh = null;
     cam.x = x; cam.y = y; lostT = Math.max(lostT, 5); { const cs = M.run && MISSIONS[M.idx].steps[M.step]; if (cs && (cs.car || cs.kill)) M.spawned = false; } rampCd = 4;
-    for (let k = 0; k < 30; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); banner = { t: DIST.name.toUpperCase(), sub: HWY ? 'Keep driving to the end of the road' : '', life: 2.4 };
-  }
-  function enterHighway(rz) {
-    if (rz.exit) { const ex = DISTS[rz.hw].exits[0].x, id = rz.hw; rampCd = 99; startTravel('Back to the highway...', () => arrive(id, ex + LANE, 2 * B - 210, -Math.PI / 2, true)); return; }
-    const h = HW[rz.hw], fromA = DIST.id === h.a, id = rz.hw; rampCd = 99;
-    startTravel('Taking the highway...', () => arrive(id, fromA ? 220 : -220, B + (fromA ? LANE : -LANE), fromA ? 0 : Math.PI, true));
-  }
-  function leaveExit(ex) {
-    const rp = WORLDS[ex.to].zones.find(z => z.exit && z.hw === DIST.id), lo = { x: -rp.dy * LANE, y: rp.dx * LANE }; rampCd = 99;
-    startTravel('Taking the exit to ' + DISTS[ex.to].name + '...', () => arrive(ex.to, rp.x + rp.dx * 200 + lo.x, rp.y + rp.dy * 200 + lo.y, Math.atan2(rp.dy, rp.dx), true));
-  }
-  function leaveHighway(side) {
-    const h = HW[DIST.id], to = side < 0 ? h.a : h.b, rp = WORLDS[to].zones.find(z => z.id === 'ramp' && z.hw === DIST.id), lo = { x: -rp.dy * LANE, y: rp.dx * LANE }; rampCd = 99;
-    startTravel('Arriving in ' + DISTS[to].name + '...', () => arrive(to, rp.x + rp.dx * 200 + lo.x, rp.y + rp.dy * 200 + lo.y, Math.atan2(rp.dy, rp.dx), true));
+    for (let k = 0; k < 30; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); banner = { t: areaAt(x, y).name.toUpperCase(), sub: '', life: 2.4 }; curAreaId = areaAt(x, y).id;
   }
   function openTrain() { if (stars() > 0) { say('Cops are watching the platform. Lose them first.', '#ffb'); return; } state = S.TRAIN; shopMsg = ''; }
-  function rideTo(id) {
+  function rideTo(k) {
     if (P.cash < FARE) { shopMsg = 'Need $' + FARE + ' for a ticket.'; return; } P.cash -= FARE; state = S.PLAY;
-    startTravel('Riding the Metro to ' + DISTS[id].name + '...', () => { const z = WORLDS[id].zones.find(q => q.id === 'station'); arrive(id, z.x, z.y + 38, Math.PI / 2, false); });
+    startTravel('Riding the Link to ' + STOPN[k] + '...', () => { const z = STOPS[k]; arrive(null, z.x, z.y + 38, Math.PI / 2, false); });
   }
   function drawTrain() {
-    ctx.fillStyle = 'rgba(8,6,20,.94)'; ctx.fillRect(0, 0, W, H); label('NEON METRO', W / 2, 90, 44, '#6fd0ff'); label('Trains run between every district. Ticket $' + FARE + '. Driving the highway is free but takes a while.', W / 2, 124, 15, '#cdd');
-    let y = 160; for (const id of ['downtown', 'grove', 'harbor', 'heights']) { if (id === DIST.id) continue; button(DISTS[id].name, W / 2 - 210, y, 420, 60, () => rideTo(id), '#6fd0ff', '$' + FARE); y += 76; }
-    label(shopMsg, W / 2, y + 14, 20, '#ffd23f'); button('CANCEL', W / 2 - 90, y + 36, 180, 48, () => { state = S.PLAY; }, '#ff8a5a');
+    ctx.fillStyle = 'rgba(8,6,20,.94)'; ctx.fillRect(0, 0, W, H); label('LINK LIGHT RAIL', W / 2, 80, 40, '#6fd0ff'); label('One line runs the length of the region. Ticket $' + FARE + '. Driving is free but the region is big.', W / 2, 112, 15, '#cdd');
+    const here = (nearZone() || {}).stop; let n = 0; STOPS.forEach((z, k) => { if (k === here) return; button(STOPN[k] + '   $' + FARE, W / 2 - 330 + (n % 2) * 340, 140 + Math.floor(n / 2) * 50, 320, 42, () => rideTo(k), '#6fd0ff'); n++; });
+    const y = 140 + Math.ceil(n / 2) * 50; label(shopMsg, W / 2, y + 14, 20, '#ffd23f'); button('CANCEL', W / 2 - 90, y + 30, 180, 48, () => { state = S.PLAY; }, '#ff8a5a');
   }
   function drawTrans() { const k = trans.t / trans.dur, a = clamp((k < 0.5 ? k : 1 - k) * 2.6, 0, 1); ctx.fillStyle = 'rgba(8,6,20,' + a + ')'; ctx.fillRect(0, 0, W, H); if (a > 0.6) label(trans.label, W / 2, H / 2, 28, '#fff'); }
 
-  // ------------------------------------------------------------------ the Metro: a real station, a train that runs the loop forever, and you get off at the right stop
-  const STOPS = ['downtown', 'grove', 'harbor', 'heights'], STOPN = ['Downtown', 'Maple Grove', 'Port Rusty', 'Hillcrest Heights'], STOPS_S = ['Downtown', 'Grove', 'Rusty', 'Hillcrest'], DW = 10, RD = 14, SEG = DW + RD, LOOP = SEG * 4, TFARE = 15;
-  function trainAt() { const ph = clock % LOOP, seg = Math.floor(ph / SEG), w = ph - seg * SEG; return w < DW ? { at: seg, dwell: DW - w, to: (seg + 1) % 4, fpos: seg } : { at: -1, from: seg, to: (seg + 1) % 4, prog: (w - DW) / RD, eta: SEG - w, fpos: seg + (w - DW) / RD }; }
+  // ------------------------------------------------------------------ the Link light rail: a real station, a train that runs the line forever, and you get off at the right stop
+  let STOPS = [], STOPN = [], STOPS_S = [], NS = 1; const DW = 10, RD = 14, SEG = DW + RD, TFARE = 15; let LOOP = SEG;
+  function initStops() { STOPS = zones.filter(z => z.id === 'station').sort((a, b) => a.y - b.y); STOPS.forEach((z, k) => { z.stop = k; }); STOPN = STOPS.map(z => z.name.replace(/ Station$/, '')); STOPS_S = STOPN; NS = STOPS.length; LOOP = SEG * NS; }
+  function trainAt() { const ph = clock % LOOP, seg = Math.floor(ph / SEG), w = ph - seg * SEG; return w < DW ? { at: seg, dwell: DW - w, to: (seg + 1) % NS, fpos: seg } : { at: -1, from: seg, to: (seg + 1) % NS, prog: (w - DW) / RD, eta: SEG - w, fpos: seg + (w - DW) / RD }; }
   const nextTrainIn = stop => { let d = stop * SEG - (clock % LOOP); if (d <= 0) d += LOOP; return d; };
   function boardTrain() {
     const tr = trainAt(); if (tr.at !== INT.stop) { say('No train here yet. The next one arrives in ' + Math.ceil(nextTrainIn(INT.stop)) + 's.', '#ffb'); return; }
     if (P.cash < TFARE) { say('Need $' + TFARE + ' for a ticket.', '#ffb'); return; } P.cash -= TFARE;
     const def = INTERIORS.train; INT = { id: 'train', stop: INT.stop, scroll: 0, def, solids: def.solids.map(q => Object.assign({}, q)), npcs: def.npcs.map(n => Object.assign({ a: 1.5, anim: rnd(0, 6), home: { x: n.x, y: n.y }, tx: n.x, ty: n.y, wt: 0 }, n)), back: null, rangeT: 0, targets: [], score: 0, tSpawn: 0, t: 0 };
-    P.x = 350; P.y = 150; P.a = Math.PI / 2; P.vx = P.vy = 0; cam.x = def.w / 2; cam.y = def.h / 2; banner = { t: 'ALL ABOARD', sub: 'Next stop: ' + STOPN[(INT.stop + 1) % 4], life: 2 }; blip(300, 0.3, 'triangle', 0.05, 0.8);
+    P.x = 350; P.y = 150; P.a = Math.PI / 2; P.vx = P.vy = 0; cam.x = def.w / 2; cam.y = def.h / 2; banner = { t: 'ALL ABOARD', sub: 'Next stop: ' + STOPN[(INT.stop + 1) % NS], life: 2 }; blip(300, 0.3, 'triangle', 0.05, 0.8);
   }
   function leaveTrain() {
     const tr = trainAt(); if (tr.at < 0) { say('The doors are closed. Wait for the next stop.', '#ffb'); return; }
-    const id = STOPS[tr.at]; startTravel('Stepping off at ' + STOPN[tr.at] + '...', () => { const z = WORLDS[id].zones.find(q => q.id === 'station'); arrive(id, z.x, z.y + 38, Math.PI / 2, false); });
+    const z = STOPS[tr.at]; startTravel('Stepping off at ' + STOPN[tr.at] + '...', () => { arrive(null, z.x, z.y + 38, Math.PI / 2, false); });
   }
   function bossTalk() { openTalk('boss'); }
   // ------------------------------------------------------------------ conversations: your answers set flags that change prices, payouts, heat and even the missions
   const fl = () => P.flags, bossMul = () => 1 + 0.1 * clamp(fl().boss || 0, -3, 3);
   const lootPrice = () => fl().rusty === 'friend' ? 135 : fl().rusty === 'rival' ? 85 : LOOT;
   const pm = p => Math.round(p * (fl().bob === 'fan' ? 0.85 : fl().bob === 'angry' ? 1.2 : 1));
-  const decayMul = () => (fl().kimB ? 1.5 : 1) * (DIST && DIST.id === 'park' ? (fl().pat === 'friend' ? 2 : fl().pat === 'foe' ? 0.3 : 1) : 1);
+  const decayMul = () => (fl().kimB ? 1.5 : 1) * (curAreaId === 'redwood' ? (fl().pat === 'friend' ? 2 : fl().pat === 'foe' ? 0.3 : 1) : 1);
   const cutPct = () => clamp(50 + 5 * (fl().boss || 0), 30, 70), cutAmt = () => Math.round(P.haul * cutPct() / 100);
   const TALKSPOT = { shop: 'bob', heal: 'lee', sell: 'rusty', boss: 'boss', tips: 'kim', rtips: 'pat' };
   let talk = null;
@@ -699,7 +704,7 @@
     if (want && i < 0) ts.push({ x: 600, y: 120, r: 42, id: 'bsafe', hold: 6, label: "Crack the Boss's safe" }); else if (!want && i >= 0) ts.splice(i, 1); }
   function syncRevenge() { for (let i = MISSIONS.length - 1; i >= 0; i--) if (MISSIONS[i].rev) MISSIONS.splice(i, 1);
     const f = P.flags; if (!f || !f.rev || !MISSIONS.length) return; const tw = MISSIONS[0].start;
-    MISSIONS.splice(clamp(f.revAt | 0, 0, MISSIONS.length), 0, { rev: 1, fixed: 1, name: 'THE BOSS STRIKES BACK', d: 'downtown', start: tw, reward: 1500, after: () => { P.flags.rev = 2; }, steps: [
+    MISSIONS.splice(clamp(f.revAt | 0, 0, MISSIONS.length), 0, { rev: 1, fixed: 1, name: 'THE BOSS STRIKES BACK', start: tw, reward: 1500, after: () => { P.flags.rev = 2; }, steps: [
       { say: 'BOSS: My safe is empty. Only one man knew that code. You went through Jacob, did you not? Nobody robs me.' },
       { say: 'BOSS: My boys are waiting outside. Survive them, and maybe we can talk.' },
       { kill: { x: tw.x, y: tw.y + 150, list: ['thug', 'thug', 'thug', 'thug', 'brute'] }, text: "Survive the Boss's goons" } ] }); }
@@ -817,21 +822,21 @@
   }
   function drawTrainWindows() { const d = INT.def; ctx.fillStyle = '#1b2a4a'; ctx.fillRect(0, -30, d.w, 26); for (let k = -1; k < 6; k++) { const bx = k * 160 - ((INT.scroll || 0) % 160), h = 10 + ((k + 9) * 37) % 14; ctx.fillStyle = '#35466e'; ctx.fillRect(bx, -4 - h, 70, h); ctx.fillStyle = '#ffe08a'; ctx.fillRect(bx + 10, -4 - h + 4, 6, 4); ctx.fillRect(bx + 30, -4 - h + 4, 6, 4); } }
   function drawMetroHud() {
-    const tr = trainAt(), px = 10, py = 128, cx = px + 107, cy = py + 82, R = 36; rrect(px, py, 214, 174, 12, 'rgba(12,8,24,.8)', '#ffffff30', 2); label('LOOP LINE', cx, py + 18, 13, '#6fd0ff');
-    ctx.strokeStyle = '#6fd0ff66'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
-    STOPS.forEach((id, k) => { const a = k / 4 * TAU - Math.PI / 2, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, here = INT.stop === k; ctx.fillStyle = here ? '#ffd23f' : '#fff'; ctx.beginPath(); ctx.arc(x, y, here ? 7 : 5, 0, TAU); ctx.fill(); label(STOPS_S[k], x + (k === 1 ? 10 : k === 3 ? -10 : 0), y + (k === 0 ? -9 : k === 2 ? 19 : 4), 11, here ? '#ffd23f' : '#cdd', k === 1 ? 'left' : k === 3 ? 'right' : 'center'); });
-    const a = tr.fpos / 4 * TAU - Math.PI / 2; ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, 6, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-    const txt = INT.id === 'metro' ? (tr.at === INT.stop ? 'Train boarding! ' + Math.ceil(tr.dwell) + 's' : 'Next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's') : (tr.at >= 0 ? 'Stopped: ' + STOPN[tr.at] : 'Next: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'); label(txt, cx, py + 164, 13, '#fff');
+    const tr = trainAt(), px = 10, py = 128, rowH = 17, hgt = 58 + NS * rowH + 14, lx = px + 24, y0 = py + 42; rrect(px, py, 214, hgt, 12, 'rgba(12,8,24,.8)', '#ffffff30', 2); label('LINK LIGHT RAIL', px + 107, py + 20, 13, '#6fd0ff');
+    ctx.strokeStyle = '#6fd0ff66'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(lx, y0); ctx.lineTo(lx, y0 + (NS - 1) * rowH); ctx.stroke();
+    STOPN.forEach((n, k) => { const y = y0 + k * rowH, here = INT.stop === k; ctx.fillStyle = here ? '#ffd23f' : '#fff'; ctx.beginPath(); ctx.arc(lx, y, here ? 6 : 4, 0, TAU); ctx.fill(); label(n, lx + 14, y + 4, 11, here ? '#ffd23f' : '#cdd', 'left'); });
+    ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(lx, y0 + Math.min(tr.fpos, NS - 1) * rowH, 6, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    const txt = INT.id === 'metro' ? (tr.at === INT.stop ? 'Train boarding! ' + Math.ceil(tr.dwell) + 's' : 'Next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's') : (tr.at >= 0 ? 'Stopped: ' + STOPN[tr.at] : 'Next: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'); label(txt, px + 107, py + hgt - 12, 13, '#fff');
   }
 
   // ------------------------------------------------------------------ crimes you can pull off (hold E): graffiti, break-ins, ATMs, robberies, chop shop
   const JOBDEF = { tag: { need: 2.2, label: 'Spray a tag' }, atm: { need: 2.6, label: 'Crack the ATM' }, burgle: { need: 4, label: 'Break in' } };
   const TAGC = ['#ff4a8a', '#4ad0ff', '#ffd23f', '#7aff6a', '#c07aff'], IC = { jewel: { cash: 700, heat: 36, cd: 420, msg: 'The case is smashed! ALARM!' }, rob: { cash: 1200, heat: 58, cd: 600, msg: 'Cash in the bag! ALARM!' }, vault: { cash: 2200, heat: 36, cd: 600, loot: 2, msg: 'The vault is open! Grab it all!' }, painting: { cash: 450, heat: 14, cd: 420, msg: 'Nice painting. It fits under your coat.' }, jvault: { cash: 3000, heat: 58, cd: 600, loot: 3, msg: "Jacob's vault is open! RUN!" }, jpainting: { cash: 600, heat: 14, cd: 420, msg: 'Jacob will miss that painting.' }, bsafe: { cash: 2500, heat: 30, cd: 1e9, msg: "The Boss's safe is empty. He is going to be furious." } };
-  let showMap = false, mapMode = 'world', hold = null, crimeCd = {}, chopT = 0; const LOOT = 110;
-  function onJob(type, n) { if (!M.run) return; const st = MISSIONS[M.idx].steps[M.step]; if (st && st.job === type) M.jobs += (n || 1); }
+  let showMap = false, mapMode = 'world', hold = null, crimeCd = {}, chopT = 0; const ck = id => id + '@' + ((INT && INT.zk) || ''); const LOOT = 110;
+  function onJob(type, n) { if (!M.run) return; const st = MISSIONS[M.idx].steps[M.step]; if (st && st.job === type && (!st.at || (INT && INT.zk === st.at))) M.jobs += (n || 1); }
   function holdTarget() {
     if (P.veh || busted > 0 || trans) return null;
-    if (INT) { for (const sp of INT.def.spots) if (sp.hold && clock >= (crimeCd[sp.id] || 0) && Math.hypot(sp.x - P.x, sp.y - P.y) < sp.r) return { kind: 'int', id: sp.id, need: sp.hold * (sp.id === 'jvault' && fl().jacob === 'enemy' ? 1.5 : 1), label: sp.label, ref: sp }; return null; }
+    if (INT) { for (const sp of INT.def.spots) if (sp.hold && clock >= (crimeCd[ck(sp.id)] || 0) && Math.hypot(sp.x - P.x, sp.y - P.y) < sp.r) return { kind: 'int', id: sp.id, need: sp.hold * (sp.id === 'jvault' && fl().jacob === 'enemy' ? 1.5 : 1), label: sp.label, ref: sp }; return null; }
     let best = null, bd = 44; for (const j of jobs) { if (clock < j.until) continue; const d = Math.hypot(j.x - P.x, j.y - P.y); if (d < bd) { bd = d; best = j; } }
     if (!best) return null; const jd = JOBDEF[best.type]; return { kind: 'job', id: best.type, need: jd.need * (best.rich ? 1.4 : 1), label: jd.label + (best.type === 'burgle' ? (best.rich ? ' (mansion)' : ' (house)') : ''), ref: best };
   }
@@ -852,7 +857,7 @@
         if (Math.random() < (J.rich ? 0.6 : 0.35)) { say('ALARM! A neighbor called the police.', '#ff8a8a'); addHeat(26, true); } else addHeat(8); }
       onJob(id);
     } else {
-      const d = icFor(id); crimeCd[id] = clock + d.cd; earn(d.cash); for (let k = 0; k < (d.loot || 0); k++) addStack('loot'); floater(P.x, P.y - 18, '+$' + d.cash + (M.run && MISSIONS[M.idx].haul ? ' (haul)' : ''), '#7aff9a'); say(d.msg, '#ffd23f'); addHeat(d.heat, true); shake = 8; blip(300, 0.4, 'sawtooth', 0.05, 1.5); onJob(id);
+      const d = icFor(id); crimeCd[ck(id)] = clock + d.cd; earn(d.cash); for (let k = 0; k < (d.loot || 0); k++) addStack('loot'); floater(P.x, P.y - 18, '+$' + d.cash + (M.run && MISSIONS[M.idx].haul ? ' (haul)' : ''), '#7aff9a'); say(d.msg, '#ffd23f'); addHeat(d.heat, true); shake = 8; blip(300, 0.4, 'sawtooth', 0.05, 1.5); onJob(id);
       if (id === 'bsafe') { const f = fl(); f.safeDone = 1; f.rev = 1; f.revAt = M.run ? M.idx + 1 : M.idx; syncRevenge(); applyFlags(); }
     }
   }
@@ -869,49 +874,40 @@
       else if (j.type === 'burgle') { if (ready) { ctx.globalAlpha = 0.5 + p * 0.4; ctx.strokeStyle = j.rich ? '#ffd23f' : '#ff7ab8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 13 + p * 2, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } else { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.arc(j.x, j.y - 5, 6, 0, TAU); ctx.fill(); } }
     }
   }
+  const TCOL = { bld: '#8a8794', park: '#4f9a52', plaza: '#b9aa86', lot: '#6b6f7a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#7fbf72', estate: '#58a06a', ware: '#8a847c', wild: '#4f8a46', farm: '#c8b366', forest: '#2f6a36', meadow: '#7fb868', peak: '#b9bcc4' };
   function drawFullMap() { if (mapMode === 'local') drawLocalMap(); else drawWorldMap(); }
   function drawLocalMap() {
-    ctx.fillStyle = 'rgba(8,6,20,.93)'; ctx.fillRect(0, 0, W, H); const sc = Math.min((W - 80) / WORLD, (H - 130) / WORLDY), ox = (W - WORLD * sc) / 2, oy = 72 + (H - 130 - WORLDY * sc) / 2;
-    label(DIST.name.toUpperCase(), W / 2, 44, 28, '#ffd23f'); label('Z: world map   ·   M or Esc: close', W / 2, H - 24, 14, '#aab');
-    ctx.save(); ctx.translate(ox, oy); ctx.scale(sc, sc); ctx.fillStyle = '#2b2e38'; ctx.fillRect(0, 0, WORLD, WORLDY);
-    const col = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#6fae62', estate: '#58a06a', ware: '#76706a', wild: '#4f8a46', farm: '#b9a15a', forest: '#3f7a3f' };
-    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const c = cells[i][j]; ctx.fillStyle = col[c.type] || '#777'; ctx.fillRect(c.x, c.y, c.w, c.h); }
-    const r = 1 / sc; for (const j of jobs) if (clock >= j.until) { ctx.fillStyle = j.type === 'burgle' ? '#ff7ab8' : j.type === 'atm' ? '#7affd2' : '#ff9a3a'; ctx.fillRect(j.x - 2 * r, j.y - 2 * r, 4 * r, 4 * r); }
-    ctx.textAlign = 'center'; for (const z of zones) { ctx.fillStyle = z.col; ctx.beginPath(); ctx.arc(z.x, z.y, 7 * r, 0, TAU); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * r; ctx.stroke(); ctx.font = 'bold ' + 11 * r + 'px ' + FONT; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3 * r; ctx.strokeText(z.name, z.x, z.y - 11 * r); ctx.fillText(z.name, z.x, z.y - 11 * r); }
+    ctx.fillStyle = 'rgba(8,6,20,.95)'; ctx.fillRect(0, 0, W, H); const sc = (H - 130) / (14 * B), ox = W / 2, oy = 72 + (H - 130) / 2;
+    label(areaAt(P.x, P.y).name.toUpperCase(), W / 2, 44, 28, '#ffd23f'); label('Z: whole region   ·   M or Esc: close', W / 2, H - 24, 14, '#aab');
+    ctx.save(); ctx.beginPath(); ctx.rect(30, 66, W - 60, H - 118); ctx.clip(); ctx.translate(ox, oy); ctx.scale(sc, sc); ctx.translate(-P.x, -P.y); ctx.fillStyle = '#3a3d47'; ctx.fillRect(P.x - 4000, P.y - 4000, 8000, 8000);
+    const hw = W / 2 / sc, hh2 = (H - 130) / 2 / sc, i0 = clamp(Math.floor((P.x - hw) / B), 0, NX - 1), i1 = clamp(Math.floor((P.x + hw) / B), 0, NX - 1), j0 = clamp(Math.floor((P.y - hh2) / B), 0, NY - 1), j1 = clamp(Math.floor((P.y + hh2) / B), 0, NY - 1);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = cells[i][j]; ctx.fillStyle = TCOL[c.type] || '#777'; ctx.fillRect(c.x, c.y, c.w, c.h); }
+    const r = 1 / sc; for (const j of jobs) if (clock >= j.until && Math.abs(j.x - P.x) < hw && Math.abs(j.y - P.y) < hh2) { ctx.fillStyle = j.type === 'burgle' ? '#ff7ab8' : j.type === 'atm' ? '#7affd2' : '#ff9a3a'; ctx.fillRect(j.x - 2 * r, j.y - 2 * r, 4 * r, 4 * r); }
+    ctx.textAlign = 'center'; for (const z of zones) { if (Math.abs(z.x - P.x) > hw || Math.abs(z.y - P.y) > hh2) continue; ctx.fillStyle = z.col; ctx.beginPath(); ctx.arc(z.x, z.y, 7 * r, 0, TAU); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 * r; ctx.stroke(); ctx.font = 'bold ' + 11 * r + 'px ' + FONT; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3 * r; ctx.strokeText(z.name, z.x, z.y - 11 * r); ctx.fillText(z.name, z.x, z.y - 11 * r); }
     for (const c of cars) if (c.kind === 'cop' && !c.dead) { ctx.fillStyle = Math.floor(time * 4) % 2 ? '#ff4a4a' : '#4a7aff'; ctx.beginPath(); ctx.arc(c.x, c.y, 5 * r, 0, TAU); ctx.fill(); }
     const o = curObjective(); if (o && !o.none && !o.enemy) { ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.arc(o.x, o.y, 9 * r, 0, TAU); ctx.fill(); ctx.stroke(); }
     ctx.translate(P.x, P.y); ctx.rotate(P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.moveTo(11 * r, 0); ctx.lineTo(-7 * r, -7 * r); ctx.lineTo(-3 * r, 0); ctx.lineTo(-7 * r, 7 * r); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
-  // ------------------------------------------------------------------ world atlas (press M): every district, the highways and the Metro on one map
-  const ATLAS = { downtown: { x: 0, y: 0 }, grove: { x: 16, y: 0 }, harbor: { x: 2, y: 16 }, heights: { x: 3, y: -14 }, country: { x: -14, y: -1 }, pinecrest: { x: -10, y: -12 }, park: { x: -10, y: -24 } };
-  const ALINK = [['hw1', 10, 4, 16, 4], ['hw2', 6, 10, 6, 16], ['hw3', 7, 0, 7, -6], ['hw4', 0, 3, -6, 3], ['hw5', -4, -12, -4, -16]];
-  function targetDist() { if (!M.run) return 'downtown'; const m = MISSIONS[M.idx], st = m.steps[M.step]; if (!st) return null; return st.travel || st.d || (st.deliver ? 'downtown' : null) || (st.escape || st.say || st.chat ? null : m.d); }
+  // ------------------------------------------------------------------ the region map (press M): the whole Greater Neon Bay on one screen
   function drawWorldMap() {
-    ctx.fillStyle = '#0a0816'; ctx.fillRect(0, 0, W, H); label('WORLD MAP', W / 2, 40, 28, '#ffd23f');
-    const pos = (bx, by) => ({ x: W / 2 + (bx - 5) * 10.2 + 0, y: 52 + (by + 24) * 10.2 });
-    const col = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#6fae62', estate: '#58a06a', ware: '#76706a', wild: '#4f8a46', farm: '#b9a15a', forest: '#3f7a3f' };
-    // highways
-    ctx.lineCap = 'round'; for (const [id, a, b, c, d] of ALINK) { const p0 = pos(a, b), p1 = pos(c, d); ctx.strokeStyle = '#555a66'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.strokeStyle = '#e9c43a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); }
-    { const p0 = pos(-3, 3), p1 = pos(-8, -4); ctx.strokeStyle = '#555a66'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.strokeStyle = '#e9c43a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]); }
-    // metro loop between stations
-    const st = STOPS.map(id => { const w = WORLDS[id], z = w.zones.find(q => q.id === 'station'), a = ATLAS[id]; return pos(a.x + z.x / B, a.y + z.y / B); });
-    ctx.strokeStyle = '#b07aff'; ctx.lineWidth = 2.5; ctx.setLineDash([3, 5]); ctx.beginPath(); st.forEach((q, k) => k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
-    const td = targetDist();
-    for (const id in ATLAS) { const w = WORLDS[id], a = ATLAS[id], p = pos(a.x, a.y), sz = w.NX * 10.2; ctx.save(); ctx.translate(p.x, p.y); ctx.scale(10.2 / B, 10.2 / B);
-      ctx.fillStyle = '#2b2e38'; ctx.fillRect(0, 0, w.NX * B, w.NY * B); for (let i = 0; i < w.NX; i++) for (let j = 0; j < w.NY; j++) { const c = w.cells[i][j]; ctx.fillStyle = col[c.type] || '#777'; ctx.fillRect(c.x, c.y, c.w, c.h); }
-      ctx.restore(); ctx.strokeStyle = id === DIST.id ? '#fff' : '#ffffff55'; ctx.lineWidth = id === DIST.id ? 2.5 : 1.5; ctx.strokeRect(p.x - 1, p.y - 1, sz + 2, w.NY * 10.2 + 2);
-      if (id === td) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3 + Math.sin(time * 5); ctx.strokeRect(p.x - 4, p.y - 4, sz + 8, w.NY * 10.2 + 8); }
-      for (const z of w.zones) { if (z.id === 'ramp') continue; const zx = p.x + z.x * 10.2 / B, zy = p.y + z.y * 10.2 / B; ctx.fillStyle = z.col || '#fff'; ctx.beginPath(); ctx.arc(zx, zy, z.id === 'station' ? 3.5 : 2.2, 0, TAU); ctx.fill(); if (z.id === 'station') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); } }
-      label(DISTS[id].name.toUpperCase(), p.x + sz / 2, p.y - 7, 11, id === td ? '#ffd23f' : '#e8e8f0'); }
-    // you
-    let yp; if (!HWY) yp = pos(ATLAS[DIST.id].x + P.x / B, ATLAS[DIST.id].y + P.y / B); else { const L = ALINK.find(q => q[0] === DIST.id), f = clamp(P.x / WORLD, 0, 1); if (DIST.id === 'hw4' && DIST.exitFlag) {} const a0 = pos(L[1], L[2]), a1 = pos(L[3], L[4]); yp = { x: a0.x + (a1.x - a0.x) * f, y: a0.y + (a1.y - a0.y) * f }; }
-    if (!HWY) { const o = curObjective(); if (o && !o.none && !o.enemy && o.x !== undefined) { const q = pos(ATLAS[DIST.id].x + o.x / B, ATLAS[DIST.id].y + o.y / B); ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, TAU); ctx.fill(); ctx.stroke(); } }
-    ctx.save(); ctx.translate(yp.x, yp.y); ctx.rotate(HWY ? 0 : P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -5); ctx.lineTo(-2, 0); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#0a0816'; ctx.fillRect(0, 0, W, H); label('GREATER NEON BAY', W / 2, 36, 26, '#ffd23f');
+    const s = 6.9, ox = Math.round((W - NX * s) / 2), oy = 54, mx = i => ox + i * s, my = j => oy + j * s;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { ctx.fillStyle = TCOL[cells[i][j].type] || '#777'; ctx.fillRect(mx(i), my(j), s + 0.6, s + 0.6); }
+    // freeways and bridges
+    ctx.lineCap = 'round'; for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) { const b = DIST.road[i * (NY + 1) + j]; if (b & 4) { ctx.strokeStyle = '#2a2d36'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(mx(i), my(j)); ctx.lineTo(mx(i + 1), my(j)); ctx.stroke(); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 1.6; ctx.stroke(); } if (b & 8) { ctx.strokeStyle = '#2a2d36'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(mx(i), my(j)); ctx.lineTo(mx(i), my(j + 1)); ctx.stroke(); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 1.6; ctx.stroke(); } }
+    ctx.strokeStyle = '#b07aff'; ctx.lineWidth = 2; ctx.setLineDash([3, 3]); ctx.beginPath(); STOPS.forEach((z, k) => k ? ctx.lineTo(ox + z.x / B * s, oy + z.y / B * s) : ctx.moveTo(ox + z.x / B * s, oy + z.y / B * s)); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
+    for (const z of STOPS) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#b07aff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(ox + z.x / B * s, oy + z.y / B * s, 2.6, 0, TAU); ctx.fill(); ctx.stroke(); }
+    const tz = zoneBy('tower'); ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.save(); ctx.translate(ox + tz.x / B * s, oy + tz.y / B * s); starPath(0, 0, 5); ctx.fill(); ctx.stroke(); ctx.restore();
+    for (const l of DIST.bay.labels) { ctx.font = 'bold 9px ' + FONT; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3; ctx.strokeText(l.name, mx(l.i + 0.5), my(l.j + 0.5) + 3); ctx.fillStyle = '#fff'; ctx.fillText(l.name, mx(l.i + 0.5), my(l.j + 0.5) + 3); }
+    for (const [t, i, j, c] of [['PUGET SOUND', 10.5, 20, '#bfe3ff'], ['LAKE WASH.', 32.5, 22, '#bfe3ff'], ['CASCADES', 55, 14, '#fff'], ['REDWOOD NP', 3, 50, '#d8ffd0']]) { ctx.font = 'italic bold 9px ' + FONT; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; ctx.strokeText(t, mx(i), my(j)); ctx.fillStyle = c; ctx.fillText(t, mx(i), my(j)); }
+    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 1.5; ctx.strokeRect(ox - 1, oy - 1, NX * s + 2, NY * s + 2);
+    const yp = { x: ox + P.x / B * s, y: oy + P.y / B * s }, o = curObjective();
+    if (o && !o.none && !o.enemy && o.x !== undefined) { const q = { x: ox + o.x / B * s, y: oy + o.y / B * s }; ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q.x, q.y, 5 + Math.sin(time * 6) * 1.2, 0, TAU); ctx.fill(); ctx.stroke(); }
+    ctx.save(); ctx.translate(yp.x, yp.y); ctx.rotate(P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -5); ctx.lineTo(-2, 0); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 6); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(yp.x, yp.y, 9, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
-    // side panels
-    rrect(16, 70, 190, 150, 12, 'rgba(255,255,255,.07)'); label('LEGEND', 111, 94, 13, '#ffd23f'); const lg = [['#fff', 'You'], ['#ffd23f', 'Objective'], ['#b07aff', 'Metro loop'], ['#e9c43a', 'Highway']]; lg.forEach((q, k) => { ctx.fillStyle = q[0]; ctx.fillRect(30, 108 + k * 24, 16, 6); label(q[1], 56, 116 + k * 24, 13, '#dde', 'left'); });
-    rrect(W - 206, 70, 190, 150, 12, 'rgba(255,255,255,.07)'); label('YOU ARE IN', W - 111, 94, 12, '#aab'); label(DIST.name, W - 111, 116, 13, '#fff'); label('OBJECTIVE', W - 111, 150, 12, '#aab'); const o2 = curObjective(); ctx.font = '12px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; wrapC(o2 ? o2.text : 'None', W - 111, 170, 172, 15);
-    label('Z: zoom into this district   ·   M or Esc: close', W / 2, H - 20, 14, '#aab');
+    rrect(16, 70, 190, 176, 12, 'rgba(255,255,255,.07)'); label('LEGEND', 111, 94, 13, '#ffd23f'); const lg = [['#fff', 'You'], ['#ffd23f', 'Objective / Boss tower'], ['#b07aff', 'Link light rail'], ['#ffd23f', 'Freeway / bridge'], ['#2b7dc2', 'Water'], ['#2f6a36', 'Forest, farm, park']]; lg.forEach((q, k) => { ctx.fillStyle = q[0]; ctx.fillRect(28, 106 + k * 22, 14, 7); label(q[1], 50, 114 + k * 22, 11, '#dde', 'left'); });
+    rrect(W - 206, 70, 190, 176, 12, 'rgba(255,255,255,.07)'); label('YOU ARE IN', W - 111, 94, 12, '#aab'); label(areaAt(P.x, P.y).name, W - 111, 116, 14, '#fff'); label('OBJECTIVE', W - 111, 150, 12, '#aab'); ctx.font = '12px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; wrapC(o ? o.text : 'None', W - 111, 170, 172, 15);
+    label('Z: zoom into your neighbourhood   ·   M or Esc: close', W / 2, H - 20, 14, '#aab');
   }
   function wrapC(t, x, y, mw, lh) { const words = t.split(' '); let line = ''; for (const w of words) { const test = line + w + ' '; if (ctx.measureText(test).width > mw && line) { ctx.fillText(line, x, y); line = w + ' '; y += lh; } else line = test; } ctx.fillText(line, x, y); }
   function drawHold() { if (!hold) return; rrect(W / 2 - 120, H - 138, 240, 38, 10, 'rgba(12,8,24,.88)', '#ff9a3a', 2); ctx.fillStyle = '#ff9a3a'; ctx.fillRect(W / 2 - 112, H - 112, 224 * clamp(hold.t / hold.need, 0, 1), 8); label(hold.label, W / 2, H - 121, 13, '#fff'); }
@@ -948,10 +944,10 @@
     jacob: { name: "JACOB'S MANSION", w: 800, h: 560, floor: ['#e2d3b8', '#d6c7aa'], wall: '#5a4a30', door: { x: 400, y: 540 },
       solids: [{ x: 330, y: 14, w: 140, h: 44, kind: 'vault' }, { x: 60, y: 14, w: 90, h: 14, kind: 'poster' }, { x: 620, y: 40, w: 120, h: 60, kind: 'bed', col: '#8a2a2a' }, { x: 140, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 510, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 350, y: 260, w: 100, h: 70, kind: 'table' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 24, y: 490, w: 36, h: 36, kind: 'plant' }, { x: 740, y: 490, w: 36, h: 36, kind: 'plant' }],
       npcs: [{ x: 680, y: 130, shirt: '#7a4a2a', hair: '#5a3a1e', name: 'Jacob', talk: 'jacob', proxy: 1 }], spots: [{ x: 400, y: 110, r: 46, id: 'jvault', hold: 6, label: "Crack Jacob's vault" }, { x: 105, y: 70, r: 40, id: 'jpainting', hold: 3, label: 'Steal the painting' }] },
-    metro: { name: 'NEON METRO STATION', w: 640, h: 380, floor: ['#b8bcc8', '#aeb2c0'], wall: '#2a3350', door: { x: 320, y: 360 },
+    metro: { name: 'LINK LIGHT RAIL STATION', w: 640, h: 380, floor: ['#b8bcc8', '#aeb2c0'], wall: '#2a3350', door: { x: 320, y: 360 },
       solids: [{ x: 0, y: 0, w: 640, h: 110, kind: 'track' }, { x: 80, y: 240, w: 110, h: 30, kind: 'bench' }, { x: 450, y: 240, w: 110, h: 30, kind: 'bench' }, { x: 140, y: 150, w: 30, h: 30, kind: 'plant' }, { x: 470, y: 150, w: 30, h: 30, kind: 'plant' }],
       npcs: [{ x: 200, y: 200, shirt: '#3ac9c9', hair: '#222', wander: 1 }, { x: 430, y: 190, shirt: '#ffd23f', hair: '#5a3a1e', wander: 1 }], spots: [{ x: 320, y: 142, r: 62, id: 'board', label: 'Board the train' }] },
-    train: { name: 'METRO LOOP LINE', w: 700, h: 260, floor: ['#7a8a98', '#72828f'], wall: '#2a3340', door: { x: -999, y: -999 },
+    train: { name: 'LINK LIGHT RAIL', w: 700, h: 260, floor: ['#7a8a98', '#72828f'], wall: '#2a3340', door: { x: -999, y: -999 },
       solids: [0, 1, 2, 3, 4, 5].map(i => ({ x: 40 + i * 105, y: 16, w: 80, h: 30, kind: 'bench' })).concat([0, 1, 2, 3, 4, 5].map(i => ({ x: 40 + i * 105, y: 214, w: 80, h: 30, kind: 'bench' }))),
       npcs: [{ x: 200, y: 130, shirt: '#e8546a', hair: '#222' }, { x: 520, y: 120, shirt: '#4fa3e8', hair: '#c9a14a' }], spots: [{ x: 350, y: 130, r: 90, id: 'doors', label: 'Doors' }] },
     manor: { name: 'HILLCREST MANOR', w: 800, h: 560, floor: ['#e9dcc4', '#dccfb4'], wall: '#6a5a3a', door: { x: 400, y: 540 },
@@ -965,7 +961,7 @@
   function enterBuilding(z) {
     if (P.veh) { say('Get out of the car first.', '#ffb'); return; }
     if (stars() > 0 && z.id !== 'safe') { say('Too hot! Lose the police first.', '#ffb'); return; }
-    const key = z.id === 'station' ? 'metro' : z.id, def = INTERIORS[key]; INT = { id: key, stop: STOPS.indexOf(DIST.id), scroll: 0, def, solids: def.solids.map(s => Object.assign({}, s)), npcs: def.npcs.map(n => Object.assign({ a: 1.5, anim: rnd(0, 6), home: { x: n.x, y: n.y }, tx: n.x, ty: n.y, wt: 0 }, n)), back: { x: P.x, y: P.y }, rangeT: 0, targets: [], score: 0, tSpawn: 0, t: 0 };
+    const key = z.id === 'station' ? 'metro' : z.id, def = INTERIORS[key]; INT = { id: key, zk: z.key, stop: z.stop === undefined ? 0 : z.stop, scroll: 0, def, solids: def.solids.map(s => Object.assign({}, s)), npcs: def.npcs.map(n => Object.assign({ a: 1.5, anim: rnd(0, 6), home: { x: n.x, y: n.y }, tx: n.x, ty: n.y, wt: 0 }, n)), back: { x: P.x, y: P.y }, rangeT: 0, targets: [], score: 0, tSpawn: 0, t: 0 };
     P.x = def.door.x; P.y = def.door.y - 50; P.a = -Math.PI / 2; P.vx = P.vy = 0; bullets = []; parts = []; floats = []; cam.x = def.w / 2; cam.y = def.h / 2; cam.z = 1.4; banner = { t: def.name, sub: '', life: 1.8 }; blip(420, 0.12, 'triangle', 0.05, 1.4);
   }
   function exitInterior() { if (!INT) return; P.x = INT.back.x; P.y = INT.back.y; P.vx = P.vy = 0; INT = null; bullets = []; parts = []; floats = []; cam.x = P.x; cam.y = P.y; blip(360, 0.12, 'triangle', 0.05, 0.8); }
@@ -1038,7 +1034,7 @@
     ctx.fillStyle = d.floor[0]; ctx.fillRect(0, 0, d.w, d.h); ctx.globalAlpha = 0.45; ctx.fillStyle = d.floor[1]; for (let a = 0; a < d.w; a += 40) for (let b = 0; b < d.h; b += 40) if (((a + b) / 40) % 2) ctx.fillRect(a, b, Math.min(40, d.w - a), Math.min(40, d.h - b)); ctx.globalAlpha = 1;
     if (d.lane) { const l = d.lane; ctx.fillStyle = 'rgba(60,90,140,.22)'; ctx.fillRect(l.x, l.y, l.w, l.h); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.strokeRect(l.x, l.y, l.w, l.h); ctx.setLineDash([]); label('SHOOTING RANGE', l.x + l.w / 2, l.y + 22, 14, 'rgba(255,255,255,.7)'); }
     ctx.fillStyle = '#7a3a2a'; ctx.fillRect(d.door.x - 40, d.door.y - 4, 80, 22); label('EXIT', d.door.x, d.door.y + 12, 12, '#ffd');
-    for (const s of INT.def.spots) { const p = 0.5 + 0.5 * Math.sin(time * 3 + s.x), scol = s.hold ? (clock < (crimeCd[s.id] || 0) ? '#888' : '#ff7a5a') : '#ffd23f'; ctx.globalAlpha = 0.18 + p * 0.15; ctx.fillStyle = scol; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.8, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.85; ctx.strokeStyle = scol; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.7 + p * 0.08), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+    for (const s of INT.def.spots) { const p = 0.5 + 0.5 * Math.sin(time * 3 + s.x), scol = s.hold ? (clock < (crimeCd[ck(s.id)] || 0) ? '#888' : '#ff7a5a') : '#ffd23f'; ctx.globalAlpha = 0.18 + p * 0.15; ctx.fillStyle = scol; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.8, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.85; ctx.strokeStyle = scol; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.7 + p * 0.08), 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
     const wh = 130 / TILT, wg = ctx.createLinearGradient(0, -wh, 0, 0); wg.addColorStop(0, shade(d.wall, 1.25)); wg.addColorStop(1, shade(d.wall, 0.8)); ctx.fillStyle = wg; ctx.fillRect(-34, -wh, d.w + 68, wh); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-34, -8, d.w + 68, 8); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(-34, -wh * 0.55, d.w + 68, 4);
     ctx.fillStyle = shade(d.wall, 0.7); ctx.fillRect(-34, -wh, 34, wh + d.h + 34); ctx.fillRect(d.w, -wh, 34, wh + d.h + 34);
     if (INT.id === 'metro') drawMetroTrain(); if (INT.id === 'train') drawTrainWindows();
@@ -1121,12 +1117,7 @@
     for (const L of hs) for (let x = Math.floor(xa / 34) * 34; x < xb; x += 34) { if (Math.abs(((x + B / 2) % B) - B / 2) < 62) continue; tuft(x + hh(x, L, 3) * 20, L - R / 2 - 6 - hh(x, L, 4) * 8, 7); tuft(x + hh(x, L, 5) * 20, L + R / 2 + 6 + hh(x, L, 6) * 8, 9); }
     ctx.fillStyle = '#6b4a2c'; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { if (!isW(i, j)) continue; if (isW(i + 1, j)) { const L = (i + 1) * B; ctx.fillRect(L - R / 2 - 4, cells[i][j].y + 30, 5, cells[i][j].h - 60); ctx.fillRect(L + R / 2 - 1, cells[i][j].y + 30, 5, cells[i][j].h - 60); } if (isW(i, j + 1)) { const L = (j + 1) * B; ctx.fillRect(cells[i][j].x + 30, L - R / 2 - 4, cells[i][j].w - 60, 5); ctx.fillRect(cells[i][j].x + 30, L + R / 2 - 1, cells[i][j].w - 60, 5); } }
   }
-  function drawGround(x0, y0, x1, y1) {
-    if (!HWY && DISTS[DIST.id].natural) return drawNatural(x0, y0, x1, y1);
-    ctx.fillStyle = HWY ? '#4f8a46' : '#3a3d47'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    const i0 = clamp(Math.floor(x0 / B) - 0, 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const c = cells[i][j]; if (c.type === 'wild') { ctx.fillStyle = '#4f8a46'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.fillStyle = 'rgba(0,0,0,.07)'; for (let k = 0; k < 9; k++) ctx.fillRect(c.x + (k * 97 + j * 40) % Math.floor(c.w), c.y + (k * 53 + i * 31) % Math.floor(c.h), 20, 9); continue; }
+  function paintUrbanCell(c, i, j) {
       ctx.fillStyle = '#c6c1b6'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.strokeStyle = '#ddd8cc'; ctx.lineWidth = 3; ctx.strokeRect(c.x + 1.5, c.y + 1.5, c.w - 3, c.h - 3);
       const ix = c.x + 10, iy = c.y + 10, iw = c.w - 20, ih = c.h - 20;
       if (c.type === 'bld') { ctx.fillStyle = '#8f8b84'; ctx.fillRect(ix, iy, iw, ih); }
@@ -1141,6 +1132,80 @@
       else if (c.type === 'dock') { ctx.fillStyle = '#9b7b4e'; ctx.fillRect(ix, iy, iw, ih); ctx.strokeStyle = 'rgba(60,40,20,.5)'; ctx.lineWidth = 2; for (let a = 0; a < ih; a += 14) { ctx.beginPath(); ctx.moveTo(ix, iy + a); ctx.lineTo(ix + iw, iy + a); ctx.stroke(); } }
       else if (c.type === 'arena') { ctx.fillStyle = '#8a8c95'; ctx.fillRect(ix, iy, iw, ih); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; ctx.strokeRect(ix + 14, iy + 84, iw - 28, ih - 98); }
       else if (c.type === 'water') { ctx.fillStyle = '#e3d3a0'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.fillStyle = '#2b7dc2'; ctx.fillRect(c.x + 8, c.y + 8, c.w - 16, c.h - 16); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; for (let a = 0; a < c.w - 30; a += 44) for (let b = 0; b < c.h - 30; b += 36) { ctx.beginPath(); ctx.arc(c.x + 30 + a + Math.sin(time + b) * 4, c.y + 30 + b, 8, 0.2, 2.9); ctx.stroke(); } }
+  }
+
+  // ------------------------------------------------------------------ the metro region: terrain, water, towns and roads drawn block by block
+  const NATURAL_T = { forest: 1, farm: 1, meadow: 1, peak: 1 };
+  function drawBayGround(x0, y0, x1, y1) {
+    ctx.fillStyle = '#5b8e4c'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    for (let gx = Math.floor(x0 / 150) * 150; gx < x1; gx += 150) for (let gy = Math.floor(y0 / 150) * 150; gy < y1; gy += 150) {
+      const px = gx + hh(gx, gy, 1) * 150, py = gy + hh(gx, gy, 2) * 150, r = 70 + hh(gx, gy, 3) * 80, dk = hh(gx, gy, 4) < 0.5;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, dk ? 'rgba(36,76,40,.34)' : 'rgba(160,200,100,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(px - r, py - r, r * 2, r * 2); }
+    const i0 = clamp(Math.floor(x0 / B), 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
+    const isW = (i, j) => i >= 0 && j >= 0 && i < NX && j < NY && cells[i][j].type === 'water';
+    // water: sandy shore, then the deep colour; neighbouring water cells merge across the road gaps
+    for (let pass = 0; pass < 2; pass++) { const e = pass === 0 ? 12 : 0;
+      if (pass === 1) { ctx.fillStyle = '#2f86c6'; } else ctx.fillStyle = '#dccf9e';
+      for (let i = Math.max(0, i0 - 1); i <= Math.min(NX - 1, i1 + 1); i++) for (let j = Math.max(0, j0 - 1); j <= Math.min(NY - 1, j1 + 1); j++) { const c = cells[i][j]; if (c.type !== 'water') continue;
+        if (pass === 1) { const wg = ctx.createLinearGradient(c.x, c.y, c.x, c.y + c.h); wg.addColorStop(0, '#3f9fd8'); wg.addColorStop(1, '#2a74b8'); ctx.fillStyle = wg; }
+        ctx.beginPath(); ctx.roundRect(c.x + 8 - e, c.y + 8 - e, c.w - 16 + 2 * e, c.h - 16 + 2 * e, 46 + e); ctx.fill();
+        for (const [di, dj] of [[1, 0], [0, 1]]) if (isW(i + di, j + dj)) { const n = cells[i + di][j + dj]; if (di) ctx.fillRect(c.x + c.w - 30, c.y + 30 - e, n.x - (c.x + c.w) + 60, c.h - 60 + 2 * e); else ctx.fillRect(c.x + 30 - e, c.y + c.h - 30, c.w - 60 + 2 * e, n.y - (c.y + c.h) + 60); }
+        if (isW(i + 1, j) && isW(i, j + 1) && isW(i + 1, j + 1)) ctx.fillRect(c.x + c.w - 30, c.y + c.h - 30, R + 60, R + 60); } }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = cells[i][j]; if (c.type !== 'water') continue;
+      ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 2; for (let k = 0; k < 5; k++) { const rx = c.x + 40 + hh(i, j, 20 + k) * (c.w - 80), ry = c.y + 40 + hh(i, j, 30 + k) * (c.h - 80), rr = 8 + hh(i, j, 40 + k) * 10 + Math.sin(time * 1.4 + k) * 1.5; ctx.beginPath(); ctx.arc(rx, ry, rr, 0.3, 2.6); ctx.stroke(); } }
+    // natural land and built-up blocks
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = cells[i][j], t = c.type; if (t === 'water') continue;
+      if (t === 'forest') { soft(c.x + c.w / 2, c.y + c.h / 2, c.w * 0.7, c.h * 0.7, 'rgba(28,66,34,.26)');
+        for (let k = 0; k < 14; k++) { const bx = c.x + 12 + hh(i, j, 10 + k) * (c.w - 24), by = c.y + 12 + hh(i, j, 80 + k) * (c.h - 24), r = 6 + hh(i, j, 140 + k) * 9; ctx.fillStyle = '#2c6a34'; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill(); ctx.fillStyle = '#4e9446'; ctx.beginPath(); ctx.arc(bx - r * 0.25, by - r * 0.3, r * 0.6, 0, TAU); ctx.fill(); }
+        if (hh(i, j, 200) < 0.5) { const rx = c.x + 30 + hh(i, j, 201) * (c.w - 60), ry = c.y + 30 + hh(i, j, 211) * (c.h - 60); ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(rx + 3, ry + 4, 13, 8, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#8c9094'; ctx.beginPath(); ctx.ellipse(rx, ry, 12, 8, 0.3, 0, TAU); ctx.fill(); } }
+      else if (t === 'meadow') { soft(c.x + c.w / 2, c.y + c.h / 2, c.w * 0.68, c.h * 0.68, 'rgba(150,200,100,.4)'); const fc = ['#ffe27a', '#ff9ac8', '#ffffff', '#c9a0ff']; for (let k = 0; k < 16; k++) { ctx.fillStyle = fc[k % 4]; ctx.beginPath(); ctx.arc(c.x + 14 + hh(i, j, 70 + k) * (c.w - 28), c.y + 14 + hh(i, j, 110 + k) * (c.h - 28), 2.2, 0, TAU); ctx.fill(); } }
+      else if (t === 'farm') { ctx.fillStyle = '#cdb663'; ctx.beginPath(); ctx.roundRect(c.x + 12, c.y + 12, c.w - 24, c.h - 24, 14); ctx.fill(); ctx.strokeStyle = 'rgba(120,90,30,.4)'; ctx.lineWidth = 4; for (let a = 26; a < c.h - 20; a += 14) { ctx.beginPath(); ctx.moveTo(c.x + 18, c.y + a); ctx.lineTo(c.x + c.w - 18, c.y + a); ctx.stroke(); } ctx.strokeStyle = '#3f6e38'; ctx.lineWidth = 8; ctx.beginPath(); ctx.roundRect(c.x + 8, c.y + 8, c.w - 16, c.h - 16, 18); ctx.stroke(); }
+      else if (t === 'peak') { const hi = hh(i, j, 9) > 0.45; soft(c.x + c.w / 2, c.y + c.h / 2, c.w * 0.72, c.h * 0.72, hi ? 'rgba(150,152,160,.62)' : 'rgba(110,116,104,.5)');
+        for (let k = 0; k < 6; k++) { const bx = c.x + 30 + hh(i, j, 300 + k) * (c.w - 60), by = c.y + 30 + hh(i, j, 310 + k) * (c.h - 60), r = 14 + hh(i, j, 320 + k) * 18; ctx.fillStyle = '#7d8088'; ctx.beginPath(); ctx.moveTo(bx - r, by + r * 0.6); ctx.lineTo(bx - r * 0.1, by - r); ctx.lineTo(bx + r, by + r * 0.6); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#b6b9c0'; ctx.beginPath(); ctx.moveTo(bx - r * 0.1, by - r); ctx.lineTo(bx + r, by + r * 0.6); ctx.lineTo(bx + r * 0.2, by + r * 0.6); ctx.closePath(); ctx.fill(); if (hi || i >= 54) { ctx.fillStyle = '#f4f7fb'; ctx.beginPath(); ctx.moveTo(bx - r * 0.1, by - r); ctx.lineTo(bx + r * 0.35, by - r * 0.25); ctx.lineTo(bx - r * 0.5, by - r * 0.3); ctx.closePath(); ctx.fill(); } } }
+      else paintUrbanCell(c, i, j); }
+    drawBayRoads(x0, y0, x1, y1, i0, i1, j0, j1);
+  }
+  function drawBayRoads(x0, y0, x1, y1, i0, i1, j0, j1) {
+    const ia = Math.max(1, i0), ib = Math.min(NX - 1, i1 + 1), ja = Math.max(1, j0), jb = Math.min(NY - 1, j1 + 1), ASPH = '#4a4c52', FASP = '#3d3f46';
+    const edges = [];   // [x, y, d, bits]
+    for (let i = ia; i <= ib; i++) for (let j = ja; j <= jb; j++) { const b = DIST.road[i * (NY + 1) + j]; if (b & 1) edges.push([i, j, 0, b]); if (b & 2) edges.push([i, j, 1, b]); }
+    const nodes = []; for (let i = ia; i <= ib; i++) for (let j = ja; j <= jb; j++) if (edgeOpen(i, j, 0) || edgeOpen(i, j, 1) || edgeOpen(i, j, 2) || edgeOpen(i, j, 3)) nodes.push([i, j]);
+    // gravel shoulders
+    ctx.fillStyle = 'rgba(150,132,92,.5)'; for (const [i, j, d] of edges) { if (d === 0) ctx.fillRect(i * B, j * B - R / 2 - 4, B, R + 8); else ctx.fillRect(i * B - R / 2 - 4, j * B, R + 8, B); } for (const [i, j] of nodes) ctx.fillRect(i * B - R / 2 - 4, j * B - R / 2 - 4, R + 8, R + 8);
+    // bridge decks over water
+    for (const [i, j, d, b] of edges) { const br = d === 0 ? b & 16 : b & 32; if (!br) continue; const fw = d === 0 ? b & 4 : b & 8; ctx.fillStyle = 'rgba(0,20,50,.28)'; if (d === 0) ctx.fillRect(i * B, j * B - R / 2 + 8, B, R + 6); else ctx.fillRect(i * B - R / 2 + 8, j * B, R + 6, B); ctx.fillStyle = fw ? '#a8adb6' : '#7a5a38'; if (d === 0) ctx.fillRect(i * B, j * B - R / 2 - 7, B, R + 14); else ctx.fillRect(i * B - R / 2 - 7, j * B, R + 14, B); }
+    // asphalt
+    for (const [i, j, d, b] of edges) { const fw = d === 0 ? b & 4 : b & 8; ctx.fillStyle = fw ? FASP : ASPH; if (d === 0) ctx.fillRect(i * B, j * B - R / 2, B, R); else ctx.fillRect(i * B - R / 2, j * B, R, B); }
+    ctx.fillStyle = ASPH; for (const [i, j] of nodes) ctx.fillRect(i * B - R / 2, j * B - R / 2, R, R);
+    for (const [i, j, d, b] of edges) { const fw = d === 0 ? b & 4 : b & 8; if (!fw) continue; ctx.fillStyle = FASP; if (d === 0) { ctx.fillRect(i * B - R / 2, j * B - R / 2, R, R); ctx.fillRect((i + 1) * B - R / 2, j * B - R / 2, R, R); } else { ctx.fillRect(i * B - R / 2, j * B - R / 2, R, R); ctx.fillRect(i * B - R / 2, (j + 1) * B - R / 2, R, R); } }
+    // markings: edge lines, centre dashes, freeway barriers, crosswalks
+    const nodeNear2 = v => Math.abs(((v + B / 2) % B + B) % B - B / 2) < 58;
+    for (const [i, j, d, b] of edges) { const fw = d === 0 ? b & 4 : b & 8, br = d === 0 ? b & 16 : b & 32;
+      if (d === 0) { const xa = Math.max(i * B, x0 - 40), xb = Math.min((i + 1) * B, x1 + 40), yy = j * B; if (xb <= xa) continue;
+        ctx.fillStyle = 'rgba(255,255,255,.42)'; ctx.fillRect(xa, yy - R / 2 + 4, xb - xa, 2); ctx.fillRect(xa, yy + R / 2 - 6, xb - xa, 2);
+        if (fw) { ctx.fillStyle = '#9aa0a8'; ctx.fillRect(xa, yy - 5, xb - xa, 10); ctx.fillStyle = '#d9b834'; ctx.fillRect(xa, yy - 7, xb - xa, 2); ctx.fillRect(xa, yy + 5, xb - xa, 2); ctx.fillStyle = 'rgba(255,255,255,.5)'; for (let x = Math.floor(xa / 60) * 60; x < xb; x += 60) { ctx.fillRect(x, yy - 24, 26, 2); ctx.fillRect(x + 30, yy + 22, 26, 2); } }
+        else { ctx.fillStyle = '#d9b834'; for (let x = Math.floor(xa / 40) * 40; x < xb; x += 40) { if (nodeNear2(x)) continue; ctx.fillRect(x, yy - 2, 22, 4); } }
+        if (br) { ctx.fillStyle = fw ? '#d6dae0' : '#5a3d20'; ctx.fillRect(xa, yy - R / 2 - 7, xb - xa, 5); ctx.fillRect(xa, yy + R / 2 + 2, xb - xa, 5); } }
+      else { const ya = Math.max(j * B, y0 - 40), yb = Math.min((j + 1) * B, y1 + 40), xx = i * B; if (yb <= ya) continue;
+        ctx.fillStyle = 'rgba(255,255,255,.42)'; ctx.fillRect(xx - R / 2 + 4, ya, 2, yb - ya); ctx.fillRect(xx + R / 2 - 6, ya, 2, yb - ya);
+        if (fw) { ctx.fillStyle = '#9aa0a8'; ctx.fillRect(xx - 5, ya, 10, yb - ya); ctx.fillStyle = '#d9b834'; ctx.fillRect(xx - 7, ya, 2, yb - ya); ctx.fillRect(xx + 5, ya, 2, yb - ya); ctx.fillStyle = 'rgba(255,255,255,.5)'; for (let y = Math.floor(ya / 60) * 60; y < yb; y += 60) { ctx.fillRect(xx - 24, y, 2, 26); ctx.fillRect(xx + 22, y + 30, 2, 26); } }
+        else { ctx.fillStyle = '#d9b834'; for (let y = Math.floor(ya / 40) * 40; y < yb; y += 40) { if (nodeNear2(y)) continue; ctx.fillRect(xx - 2, y, 4, 22); } }
+        if (br) { ctx.fillStyle = fw ? '#d6dae0' : '#5a3d20'; ctx.fillRect(xx - R / 2 - 7, ya, 5, yb - ya); ctx.fillRect(xx + R / 2 + 2, ya, 5, yb - ya); } } }
+    ctx.fillStyle = 'rgba(255,255,255,.8)'; for (const [i, j] of nodes) { const nx = i * B, ny = j * B; for (let k = -3; k <= 3; k++) { const o = k * 11;
+      if (edgeOpen(i, j, 0) && !edgeFwy(i, j, 0)) ctx.fillRect(nx + R / 2 + 4, ny + o - 3, 16, 6); if (edgeOpen(i, j, 2) && !edgeFwy(i, j, 2)) ctx.fillRect(nx - R / 2 - 20, ny + o - 3, 16, 6);
+      if (edgeOpen(i, j, 1) && !edgeFwy(i, j, 1)) ctx.fillRect(nx + o - 3, ny + R / 2 + 4, 6, 16); if (edgeOpen(i, j, 3) && !edgeFwy(i, j, 3)) ctx.fillRect(nx + o - 3, ny - R / 2 - 20, 6, 16); } }
+    // freeway signs
+    for (const [i, j, d, b] of edges) { const fw = d === 0 ? b & 4 : b & 8; if (!fw || (i + j) % 2) continue; const nm = DIST.bay.fwy[i + ',' + j + ',' + d]; if (!nm) continue; const sx = d === 0 ? (i + 0.5) * B : i * B - R / 2 - 38, sy = d === 0 ? j * B - R / 2 - 42 : (j + 0.5) * B;
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.roundRect(sx - 31, sy - 15, 70, 34, 6); ctx.fill(); ctx.fillStyle = '#1d5fa8'; ctx.beginPath(); ctx.roundRect(sx - 34, sy - 18, 68, 34, 6); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); label(nm, sx, sy + 5, 15, '#fff'); }
+  }
+  function drawGround(x0, y0, x1, y1) {
+    if (DIST.bay) return drawBayGround(x0, y0, x1, y1);
+    if (!HWY && DISTS[DIST.id].natural) return drawNatural(x0, y0, x1, y1);
+    ctx.fillStyle = HWY ? '#4f8a46' : '#3a3d47'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    const i0 = clamp(Math.floor(x0 / B) - 0, 0, NX - 1), i1 = clamp(Math.floor(x1 / B), 0, NX - 1), j0 = clamp(Math.floor(y0 / B), 0, NY - 1), j1 = clamp(Math.floor(y1 / B), 0, NY - 1);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const c = cells[i][j]; if (c.type === 'wild') { ctx.fillStyle = '#4f8a46'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.fillStyle = 'rgba(0,0,0,.07)'; for (let k = 0; k < 9; k++) ctx.fillRect(c.x + (k * 97 + j * 40) % Math.floor(c.w), c.y + (k * 53 + i * 31) % Math.floor(c.h), 20, 9); continue; }
+      paintUrbanCell(c, i, j);
     }
     // lane markings and crosswalks
     ctx.fillStyle = '#e9c43a';
@@ -1188,7 +1253,7 @@ if (!HWY) {
       else if (s.sign === 'safe') { ctx.fillStyle = '#e8d8ff'; ctx.beginPath(); ctx.moveTo(-32, 8); ctx.lineTo(0, -26); ctx.lineTo(32, 8); ctx.closePath(); ctx.fill(); ctx.fillRect(-22, 8, 44, 26); ctx.fillStyle = '#8a5fb5'; ctx.fillRect(-6, 18, 12, 16); label('SAFEHOUSE', 0, 56, 17, '#f4eaff'); }
       else if (s.sign === 'garage') { label('FRESH COAT', 0, -4, 22, '#eafff6'); label('GARAGE  $150', 0, 22, 15, '#c8ffe8'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
       else if (s.sign === 'mall') { label('NEON MALL', 0, 6, 24, '#fff'); }
-      else if (s.sign === 'station') { label('METRO', 0, -4, 26, '#e8fbff'); ctx.fillStyle = '#e8fbff'; ctx.fillRect(-30, 8, 60, 20); ctx.fillStyle = '#2a6a88'; ctx.fillRect(-26, 11, 12, 8); ctx.fillRect(-8, 11, 12, 8); ctx.fillRect(10, 11, 12, 8); ctx.fillStyle = '#333'; ctx.fillRect(-30, 28, 60, 4); label('TRAINS', 0, 50, 14, '#cfeefa'); }
+      else if (s.sign === 'station') { label('LINK', 0, -4, 26, '#e8fbff'); ctx.fillStyle = '#e8fbff'; ctx.fillRect(-30, 8, 60, 20); ctx.fillStyle = '#2a6a88'; ctx.fillRect(-26, 11, 12, 8); ctx.fillRect(-8, 11, 12, 8); ctx.fillRect(10, 11, 12, 8); ctx.fillStyle = '#333'; ctx.fillRect(-30, 28, 60, 4); label('TRAINS', 0, 50, 14, '#cfeefa'); }
       else if (s.sign === 'fence') { label("RUSTY'S", 0, -8, 24, '#fff0cf'); label('PAWN  (cash for loot)', 0, 16, 13, '#ffe0a0'); ctx.fillStyle = '#ffd23f'; for (let a = -2; a <= 2; a++) { ctx.beginPath(); ctx.arc(a * 22, 40, 7, 0, TAU); ctx.fill(); } }
       else if (s.sign === 'chop') { label('CHOP SHOP', 0, -6, 24, '#fff0e0'); label('stolen cars = cash', 0, 18, 14, '#ffd0b0'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
       else if (s.sign === 'manor') { label('HILLCREST', 0, -8, 24, '#6a5a3a'); label('MANOR', 0, 16, 20, '#6a5a3a'); ctx.fillStyle = '#d8b84a'; ctx.beginPath(); ctx.moveTo(-26, 42); ctx.lineTo(0, 28); ctx.lineTo(26, 42); ctx.closePath(); ctx.fill(); }
@@ -1284,7 +1349,7 @@ if (!HWY) {
   function drawNight() {
     const d = darkness(); if (d < 0.05) return; nctx.globalCompositeOperation = 'source-over'; nctx.fillStyle = 'rgba(6,10,40,' + d + ')'; nctx.clearRect(0, 0, W, H); nctx.fillRect(0, 0, W, H); nctx.globalCompositeOperation = 'destination-out';
     const light = (x, y, r, a) => { const sx = (x - cam.x) * cam.z + W / 2, sy = (y - cam.y) * cam.z * TILT + H / 2; if (sx < -r || sx > W + r || sy < -r || sy > H + r) return; const g = nctx.createRadialGradient(sx, sy, 0, sx, sy, r * cam.z); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); nctx.fillStyle = g; nctx.beginPath(); nctx.arc(sx, sy, r * cam.z, 0, TAU); nctx.fill(); };
-    light(P.x, P.y, 150, 0.7); for (const c of cars) { light(c.x + Math.cos(c.a) * 55, c.y + Math.sin(c.a) * 55, 85, 0.75); } for (const z of zones) light(z.x, z.y, 120, 0.8); if (!HWY) for (let i = 1; i < NX; i++) for (let j = 1; j < NY; j++) light(i * B, j * B, 110, 0.55); else for (let x = 300; x < WORLD; x += 600) light(x, B, 130, 0.5);
+    light(P.x, P.y, 150, 0.7); for (const c of cars) { light(c.x + Math.cos(c.a) * 55, c.y + Math.sin(c.a) * 55, 85, 0.75); } for (const z of zones) light(z.x, z.y, 120, 0.8); { const li0 = Math.max(1, Math.floor((cam.x - W / 2 / cam.z) / B)), li1 = Math.min(NX - 1, Math.ceil((cam.x + W / 2 / cam.z) / B)), lj0 = Math.max(1, Math.floor((cam.y - H / 2 / (cam.z * TILT)) / B)), lj1 = Math.min(NY - 1, Math.ceil((cam.y + H / 2 / (cam.z * TILT)) / B)); for (let i = li0; i <= li1; i++) for (let j = lj0; j <= lj1; j++) light(i * B, j * B, 110, 0.55); }
     ctx.drawImage(nightC, 0, 0);
   }
   function drawScene() {
@@ -1300,16 +1365,19 @@ if (!HWY) {
   const keys = new Set(), mouse = { x: W / 2, y: H / 2, down: false };
   const touch = { on: false, mv: null, aim: null, mx: 0, my: 0, ax: 1, ay: 0, btn: {}, brake: false };
   const TB = { use: { x: 880, y: 250, r: 38, t: 'USE' }, gun: { x: 880, y: 340, r: 38, t: 'GUN' }, brake: { x: 880, y: 430, r: 38, t: 'BRAKE' } };
+  let curAreaId = '', areaPop = null;
+  function trackArea(dt) { const ar = areaAt(P.x, P.y); if (ar.id !== curAreaId) { curAreaId = ar.id; areaPop = { t: ar.name, life: 3, id: ar.id }; } }
+  const fmtDist = d => { const m = d / 10; return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'; };
   function drawMini() {
     const mw = 168, mh = 168, mx = W - mw - 10, my = 10, s = 0.105; ctx.save(); ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 14); ctx.clip(); ctx.fillStyle = '#2b2e38'; ctx.fillRect(mx, my, mw, mh); ctx.translate(mx + mw / 2, my + mh / 2); ctx.scale(s, s); ctx.translate(-P.x, -P.y);
     const ci = clamp(Math.floor(P.x / B), 0, NX - 1), cj = clamp(Math.floor(P.y / B), 0, NY - 1);
-    for (let i = ci - 3; i <= ci + 3; i++) for (let j = cj - 3; j <= cj + 3; j++) { if (i < 0 || j < 0 || i >= NX || j >= NY) continue; const c = cells[i][j]; ctx.fillStyle = { bld: '#7d7a86', park: '#4f9a52', plaza: '#b9aa86', lot: '#5b5f6a', dock: '#8a6c44', arena: '#7a7c86', water: '#2b7dc2', house: '#6fae62', estate: '#58a06a', ware: '#76706a', wild: '#4f8a46', farm: '#b9a15a', forest: '#3f7a3f' }[c.type]; ctx.fillRect(c.x, c.y, c.w, c.h); }
+    for (let i = ci - 3; i <= ci + 3; i++) for (let j = cj - 3; j <= cj + 3; j++) { if (i < 0 || j < 0 || i >= NX || j >= NY) continue; const c = cells[i][j]; ctx.fillStyle = TCOL[c.type]; ctx.fillRect(c.x, c.y, c.w, c.h); }
     for (const z of zones) { ctx.fillStyle = z.col; ctx.beginPath(); ctx.arc(z.x, z.y, 46, 0, TAU); ctx.fill(); }
     for (const c of cars) if (c.kind === 'cop' && !c.dead) { ctx.fillStyle = Math.floor(time * 4) % 2 ? '#ff4a4a' : '#4a7aff'; ctx.beginPath(); ctx.arc(c.x, c.y, 34, 0, TAU); ctx.fill(); }
     for (const f of foes) if (!f.down) { ctx.fillStyle = f.fac === 'cop' ? '#6ab0ff' : '#ff5a5a'; ctx.beginPath(); ctx.arc(f.x, f.y, 26, 0, TAU); ctx.fill(); }
     const o = curObjective(); if (o && !o.none && !o.enemy) { ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(o.x, o.y, 54, 0, TAU); ctx.fill(); ctx.stroke(); }
     ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(60, 0); ctx.lineTo(-40, -38); ctx.lineTo(-20, 0); ctx.lineTo(-40, 38); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.restore();
-    rrect(mx, my, mw, mh, 14, null, '#ffffff66', 3); shadowText(DIST.name, mx + mw / 2, my + mh + 18, 13, '#fff');
+    rrect(mx, my, mw, mh, 14, null, '#ffffff66', 3); shadowText(areaAt(P.x, P.y).name, mx + mw / 2, my + mh + 18, 13, '#fff');
   }
   function drawHUD() {
     { const ms = M.run ? MISSIONS[M.idx].steps[M.step] : null; if (ms && ms.say) { const k = Math.min(1, M.t * 4) * 46; ctx.fillStyle = 'rgba(0,0,0,.88)'; ctx.fillRect(0, 0, W, k); ctx.fillRect(0, H - k, W, k); } }
@@ -1324,8 +1392,9 @@ if (!HWY) {
     // weapon
     const w = WEAPONS[P.w], ws = P.wp[P.w]; rrect(W - 238, H - 76, 228, 66, 12, 'rgba(12,8,24,.7)', '#ffffff30', 2); ctx.save(); ctx.translate(W - 205, H - 43); if (P.w === 0) { ctx.fillStyle = '#e8c39a'; ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); ctx.fill(); ctx.stroke(); } else { ctx.scale(1.6, 1.6); drawWeaponShape(P.w - 1); } ctx.restore(); label(w.n, W - 150, H - 48, 17, '#fff', 'left'); label(P.w === 0 ? 'punch (no ammo)' : ws.ammo + ' rounds', W - 150, H - 26, 14, ws.ammo <= 0 && P.w ? '#ff7a7a' : '#ffd23f', 'left');
     drawBag();
+    if (areaPop) { areaPop.life -= 1 / 60; if (areaPop.life <= 0) areaPop = null; else { const a = clamp(areaPop.life * 1.5, 0, 1); ctx.globalAlpha = a; shadowText(areaPop.t, W / 2, H - 150 - (INT ? 0 : 0), 22, '#ffe9a8'); ctx.globalAlpha = 1; } }
     // objective
-    const o = curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(Math.round(Math.hypot(dx, dy) / 10) + ' m', W / 2, 70, 11, '#aab'); } }
+    const o = curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(fmtDist(Math.hypot(dx, dy)), W / 2, 70, 11, '#aab'); } }
     if (o && o.say) { ctx.font = '16px ' + FONT; let nl = 1, ln = ''; for (const w of o.text.split(' ')) { const t = ln + w + ' '; if (ctx.measureText(t).width > W - 400 && ln) { nl++; ln = w + ' '; } else ln = t; } const ph = 26 + nl * 20; rrect(60, H - 124 - ph, W - 360, ph, 12, 'rgba(12,8,24,.88)', '#ffd23f', 2); ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; wrap(o.text, 80, H - 124 - ph + 27, W - 400, 20); }
     // objective arrow at the screen edge
     if (o && !o.none && !o.say) { const sx = (o.x - cam.x) * cam.z + W / 2, sy = (o.y - cam.y) * cam.z * TILT + H / 2; if (sx < 20 || sx > W - 20 || sy < 80 || sy > H - 20) { const a = Math.atan2(sy - H / 2, sx - W / 2), ex = clamp(W / 2 + Math.cos(a) * 1000, 40, W - 40), ey = clamp(H / 2 + Math.sin(a) * 1000, 100, H - 40), t = Math.min((ex - W / 2) / (Math.cos(a) || 1e-6), (ey - H / 2) / (Math.sin(a) || 1e-6)); const px = W / 2 + Math.cos(a) * Math.abs(t), py = H / 2 + Math.sin(a) * Math.abs(t); ctx.save(); ctx.translate(clamp(px, 40, W - 40), clamp(py, 100, H - 40)); ctx.rotate(a); ctx.fillStyle = o.enemy ? '#ff5a5a' : '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } }
@@ -1356,10 +1425,10 @@ if (!HWY) {
   }
   function wrap(t, x, y, mw, lh) { const words = t.split(' '); let line = ''; for (const w of words) { const test = line + w + ' '; if (ctx.measureText(test).width > mw && line) { ctx.fillText(line, x, y); line = w + ' '; y += lh; } else line = test; } ctx.fillText(line, x, y); }
   function promptText() {
-    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(), tn = talkNpc(); if (tn && !(sp && sp.hold)) return K + ': Talk to ' + tn.name; if (!sp) return ''; if (sp.id === 'board') { const tr = trainAt(); return tr.at === INT.stop ? K + ': Board the train ($' + TFARE + ', leaves in ' + Math.ceil(tr.dwell) + 's)' : 'Waiting... next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's'; } if (sp.id === 'doors') { const tr = trainAt(); return tr.at >= 0 ? K + ': Get off at ' + STOPN[tr.at] : 'Doors closed. Next stop: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'; } if (sp.hold) return clock < (crimeCd[sp.id] || 0) ? 'Already cleaned out. Come back later.' : 'HOLD ' + K + ': ' + sp.label; return K + ': ' + sp.label; }
+    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(), tn = talkNpc(); if (tn && !(sp && sp.hold)) return K + ': Talk to ' + tn.name; if (!sp) return ''; if (sp.id === 'board') { const tr = trainAt(); return tr.at === INT.stop ? K + ': Board the train ($' + TFARE + ', leaves in ' + Math.ceil(tr.dwell) + 's)' : 'Waiting... next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's'; } if (sp.id === 'doors') { const tr = trainAt(); return tr.at >= 0 ? K + ': Get off at ' + STOPN[tr.at] : 'Doors closed. Next stop: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'; } if (sp.hold) return clock < (crimeCd[ck(sp.id)] || 0) ? 'Already cleaned out. Come back later.' : 'HOLD ' + K + ': ' + sp.label; return K + ': ' + sp.label; }
     if (P.veh) { const z2 = nearZone(); return z2 && z2.id === 'chop' ? 'Chop shop: slow down inside the ring' : ''; }
     const jt = holdTarget(); if (jt) return 'HOLD ' + K + ': ' + jt.label;
-    const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'station') return K + ': Metro (ride to another district, $' + FARE + ')'; if (z.id === 'ramp') return 'Highway: drive a car in here'; if (z.id === 'garage') return 'Drive a car in here!'; if (z.id === 'chop') return 'Drive a stolen car in here for cash'; }
+    const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'station') return K + ': Link light rail station'; if (z.id === 'ramp') return 'Highway: drive a car in here'; if (z.id === 'garage') return 'Drive a car in here!'; if (z.id === 'chop') return 'Drive a stolen car in here for cash'; }
     const c = nearestCar(58); if (c && !c.dead) return (touch.on ? 'USE' : 'E') + ': Get in car'; return '';
   }
   function drawTouch() {
@@ -1413,12 +1482,11 @@ if (!HWY) {
     time += dt; dayT = (dayT + dt / 320) % 1; flowT -= dt; rampCd -= dt; clock += dt;
     if (trans && !menu) { trans.t += dt; if (!trans.done && trans.t >= trans.dur / 2) { trans.done = true; trans.fn(); } if (trans.t >= trans.dur) trans = null; inp.act = false; return; }
     if (!menu) { if (busted > 0) { busted -= dt; if (busted <= 0) respawnPlayer(); } readInput(); playerUpdate(dt); holdUpdate(dt); chopCheck(dt);
-      if (HWY && !trans && !INT) { if (P.x < 40) leaveHighway(-1); else if (P.x > WORLD - 40) leaveHighway(1); else for (const ex of DISTS[DIST.id].exits || []) if (P.y > WORLDY - 55 && Math.abs(P.x - ex.x) < 70) { leaveExit(ex); break; } }
-      if (!HWY && P.veh && !trans && !INT && rampCd <= 0) { const rz = zones.find(z => z.id === 'ramp' && Math.hypot(P.x - z.x, P.y - z.y) < z.r); if (rz) enterHighway(rz); } }
+    }
     if (INT) { interiorUpdate(dt); updateBullets(dt); } else {
     if (flowT <= 0) { computeFlow(); flowT = 0.5; }
     for (const c of cars) { if (c === P.veh) continue; if (c.kind === 'traffic') trafficAI(c, dt); else if (c.kind === 'cop' && !c.dead) copAI(c, dt); else stepCar(c, 0, 0, true, dt); }
-    collideCars(); carHits(dt); updatePeds(dt); updateFoes2(dt); updateBullets(dt); updateItems(dt); manage(dt); if (!menu) tickMission(dt); }
+    collideCars(); carHits(dt); updatePeds(dt); updateFoes2(dt); updateBullets(dt); updateItems(dt); manage(dt); if (!menu) tickMission(dt); if (!menu) trackArea(dt); }
     inp.act = false;
     for (const p of parts) { p.life -= dt; if (!p.star) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.05, dt); p.vy *= Math.pow(0.05, dt); } } parts = parts.filter(p => p.life > 0 && (!p.star || (p.host && (p.host.ko > 0 || p.host.down)))); if (parts.length > 400) parts.splice(0, parts.length - 400);
     for (const f of floats) f.life -= dt; floats = floats.filter(f => f.life > 0); for (const m of msgs) m.life -= dt; msgs = msgs.filter(m => m.life > 0); if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
@@ -1428,9 +1496,9 @@ if (!HWY) {
     else { const lead = P.veh ? Math.abs(P.veh.v) * 0.3 : 0, tx = P.x + Math.cos(P.a) * (P.veh ? lead : 0), ty = P.y + Math.sin(P.a) * (P.veh ? lead : 0), tz = P.veh ? 1.2 - Math.min(0.3, Math.abs(P.veh.v) / 330 * 0.3) : 1.4; cam.x += (tx - cam.x) * Math.min(1, dt * 5); cam.y += (ty - cam.y) * Math.min(1, dt * 5); cam.z += (tz - cam.z) * Math.min(1, dt * 2); }
   }
   function startGame(fresh) {
-    freshPlayer(); M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0, spawned: false, jobs: 0 }; dayT = 0.3; if (!fresh) loadSave(); useDistrict('downtown'); trans = null; clock = 30; rampCd = 0; hold = null; crimeCd = {}; for (const id in WORLDS) for (const j of WORLDS[id].jobs) j.until = 0;
+    freshPlayer(); M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0, spawned: false, jobs: 0 }; dayT = 0.3; if (!fresh) loadSave(); useDistrict('bay'); trans = null; clock = 30; rampCd = 0; hold = null; crimeCd = {}; for (const id in WORLDS) for (const j of WORLDS[id].jobs) j.until = 0;
     cars = []; peds = []; foes = []; bullets = []; items = []; parts = []; floats = []; msgs = []; banner = null; busted = 0; garageT = 0; INT = null;
-    P.x = 4.55 * B; P.y = 5 * B + 24; P.a = 0; P.vx = P.vy = 0; P.kills = fresh ? 0 : P.kills; cam.x = P.x; cam.y = P.y; cam.z = 1.4; state = S.PLAY;
+    { const tz = zoneBy('tower', 0, 0); P.x = tz.x - 110; P.y = tz.y + 8; } P.a = 0; P.vx = P.vy = 0; P.kills = fresh ? 0 : P.kills; cam.x = P.x; cam.y = P.y; cam.z = 1.4; state = S.PLAY;
     for (let k = 0; k < 40; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); if (fresh) say('You only have your fists (left click to punch). Walk to the yellow marker at Skyline Tower and talk to the Boss.', '#ffd23f');
   }
   function draw() {
@@ -1440,7 +1508,7 @@ if (!HWY) {
   let last = performance.now(), menuT = 0;
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000); last = now;
-    if (state === S.PLAY) { if (!showMap) update(dt, false); } else if (state === S.MENU) { menuT += dt; cam.x = 700 + ((menuT * 70) % (WORLD - 1400)); cam.y = 5 * B + 0.0; cam.z = 1; update(dt, true); }
+    if (state === S.PLAY) { if (!showMap) update(dt, false); } else if (state === S.MENU) { menuT += dt; cam.x = 22 * B + ((menuT * 70) % (8 * B)); cam.y = 31 * B; cam.z = 1; update(dt, true); }
     draw(); requestAnimationFrame(frame);
   }
 
@@ -1488,7 +1556,7 @@ if (!HWY) {
   cv.addEventListener('touchend', tEnd, { passive: false }); cv.addEventListener('touchcancel', tEnd, { passive: false });
 
   // ------------------------------------------------------------------ boot
-  for (const id in DISTS) WORLDS[id] = buildWorld(id); useDistrict('downtown'); buildMissions(); freshPlayer(); P.x = cam.x = 700; P.y = cam.y = 5 * B;
+  WORLDS.bay = buildWorld('bay'); useDistrict('bay'); initStops(); buildMissions(); freshPlayer(); { const tz = zoneBy('tower', 0, 0); P.x = cam.x = tz.x - 110; P.y = cam.y = tz.y + 8; }
   requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.__w = { openTalk, chooseTalk, talkChoices, flags: () => P.flags, talkState: () => talk, trainAt, STOPS, boardTrain, leaveTrain, bossTalk, setClock: v => { clock = v; }, startMission, spawnCop, clock: () => clock, enterCar: enterCar, useDistrict, arrive, enterHighway, leaveHighway, WORLDS, DISTS, DIST: () => DIST, trans: () => trans, jobs: () => jobs, dims: () => [NX, NY, WORLD, WORLDY], rideTo, openTrain, INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, NX: () => NX, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
+  if (location.hash === '#debug') window.__w = { openTalk, chooseTalk, talkChoices, flags: () => P.flags, talkState: () => talk, trainAt, STOPS, boardTrain, leaveTrain, bossTalk, setClock: v => { clock = v; }, startMission, spawnCop, clock: () => clock, enterCar: enterCar, useDistrict, arrive, WORLDS, DISTS, DIST: () => DIST, trans: () => trans, jobs: () => jobs, dims: () => [NX, NY, WORLD, WORLDY], rideTo, openTrain, INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, NX: () => NX, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
 })();
