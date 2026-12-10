@@ -682,12 +682,12 @@
   // ------------------------------------------------------------------ the Link light rail: a real station, a train that runs the line forever, and you get off at the right stop
   let STOPS = [], STOPN = [], STOPS_S = [], NS = 1; const DW = 10, RD = 14, SEG = DW + RD, TFARE = 15; let LOOP = SEG;
   function initStops() { STOPS = zones.filter(z => z.id === 'station').sort((a, b) => a.y - b.y); STOPS.forEach((z, k) => { z.stop = k; }); STOPN = STOPS.map(z => z.name.replace(/ Station$/, '')); STOPS_S = STOPN; NS = STOPS.length; LOOP = SEG * NS; }
-  function trainAt() { const ph = clock % LOOP, seg = Math.floor(ph / SEG), w = ph - seg * SEG; return w < DW ? { at: seg, dwell: DW - w, to: (seg + 1) % NS, fpos: seg } : { at: -1, from: seg, to: (seg + 1) % NS, prog: (w - DW) / RD, eta: SEG - w, fpos: seg + (w - DW) / RD }; }
-  const nextTrainIn = stop => { let d = stop * SEG - (clock % LOOP); if (d <= 0) d += LOOP; return d; };
+  function trainAt(k) { if (typeof k !== 'number') k = (INT && INT.tr) || 0; const ph = (clock + k * LOOP / 3) % LOOP, seg = Math.floor(ph / SEG), w = ph - seg * SEG; return w < DW ? { at: seg, dwell: DW - w, to: (seg + 1) % NS, fpos: seg } : { at: -1, from: seg, to: (seg + 1) % NS, prog: (w - DW) / RD, eta: SEG - w, fpos: seg + (w - DW) / RD }; }
+  const nextTrainIn = stop => Math.min(...[0, 1, 2].map(k => { let d = stop * SEG - ((clock + k * LOOP / 3) % LOOP); if (d <= 0) d += LOOP; return d; }));
   function boardTrain() {
-    const tr = trainAt(); if (tr.at !== INT.stop) { say('No train here yet. The next one arrives in ' + Math.ceil(nextTrainIn(INT.stop)) + 's.', '#ffb'); return; }
+    const k0 = [0, 1, 2].find(k => trainAt(k).at === INT.stop); if (k0 === undefined) { say('No train here yet. The next one arrives in ' + Math.ceil(nextTrainIn(INT.stop)) + 's.', '#ffb'); return; }
     if (P.cash < TFARE) { say('Need $' + TFARE + ' for a ticket.', '#ffb'); return; } P.cash -= TFARE;
-    const def = INTERIORS.train; INT = { id: 'train', stop: INT.stop, scroll: 0, def, solids: def.solids.map(q => Object.assign({}, q)), npcs: def.npcs.map(n => Object.assign({ a: 1.5, anim: rnd(0, 6), home: { x: n.x, y: n.y }, tx: n.x, ty: n.y, wt: 0 }, n)), back: null, rangeT: 0, targets: [], score: 0, tSpawn: 0, t: 0 };
+    const def = INTERIORS.train; INT = { id: 'train', tr: k0, stop: INT.stop, scroll: 0, def, solids: def.solids.map(q => Object.assign({}, q)), npcs: def.npcs.map(n => Object.assign({ a: 1.5, anim: rnd(0, 6), home: { x: n.x, y: n.y }, tx: n.x, ty: n.y, wt: 0 }, n)), back: null, rangeT: 0, targets: [], score: 0, tSpawn: 0, t: 0 };
     P.x = 350; P.y = 150; P.a = Math.PI / 2; P.vx = P.vy = 0; cam.x = def.w / 2; cam.y = def.h / 2; banner = { t: 'ALL ABOARD', sub: 'Next stop: ' + STOPN[(INT.stop + 1) % NS], life: 2 }; blip(300, 0.3, 'triangle', 0.05, 0.8);
   }
   function leaveTrain() {
@@ -767,8 +767,9 @@
     let y = top + 62 + lines.length * 26 + 14; ch.forEach((c, k) => { button((k + 1) + '. ' + talkVal(c.t), 180, y, 720, 38, () => chooseTalk(k), '#ffe3a8'); y += 46; });
     label('Press 1-' + ch.length + ' or click · Esc to leave', W - 60, top - 8, 13, '#ccd', 'right');
   }
-  function drawMetroTrain() {
-    const tr = trainAt(), st = INT.stop, TW = 560, cx = (640 - TW) / 2; let x = null, open = false;
+  function drawMetroTrain() { for (let q = 0; q < 3; q++) drawMetroTrain1(trainAt(q)); }
+  function drawMetroTrain1(tr) {
+    const st = INT.stop, TW = 560, cx = (640 - TW) / 2; let x = null, open = false;
     if (tr.at === st) { x = cx; open = true; } else if (tr.at < 0 && tr.from === st) { const k = tr.prog * RD; if (k < 3) x = cx + (k / 3) * 680; } else if (tr.at < 0 && tr.to === st) { const k = RD - tr.prog * RD; if (k < 3) x = cx - (k / 3) * 680; }
     if (x === null) return; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 4, 20, TW, 82); rrect(x, 14, TW, 82, 12, '#d6dce6', '#4a5568', 3); ctx.fillStyle = '#e84a4a'; ctx.fillRect(x + 6, 56, TW - 12, 6);
     for (let k = 0; k < 8; k++) { const wx = x + 16 + k * 68; if (Math.abs(wx + 22 - (x + TW / 2)) < 50) { ctx.fillStyle = open ? '#2a3340' : '#9fd8ff'; ctx.fillRect(wx, 24, 44, 28); ctx.fillStyle = open ? '#ffe08a' : '#4a5568'; ctx.fillRect(wx + (open ? 4 : 20), 24, open ? 36 : 4, 28); } else { ctx.fillStyle = '#9fd8ff'; ctx.fillRect(wx, 24, 44, 28); } }
@@ -779,8 +780,8 @@
     const tr = trainAt(), px = 10, py = 128, rowH = 17, hgt = 58 + NS * rowH + 14, lx = px + 24, y0 = py + 42; rrect(px, py, 214, hgt, 12, 'rgba(12,8,24,.8)', '#ffffff30', 2); label('LINK LIGHT RAIL', px + 107, py + 20, 13, '#6fd0ff');
     ctx.strokeStyle = '#6fd0ff66'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(lx, y0); ctx.lineTo(lx, y0 + (NS - 1) * rowH); ctx.stroke();
     STOPN.forEach((n, k) => { const y = y0 + k * rowH, here = INT.stop === k; ctx.fillStyle = here ? '#ffd23f' : '#fff'; ctx.beginPath(); ctx.arc(lx, y, here ? 6 : 4, 0, TAU); ctx.fill(); label(n, lx + 14, y + 4, 11, here ? '#ffd23f' : '#cdd', 'left'); });
-    ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(lx, y0 + Math.min(tr.fpos, NS - 1) * rowH, 6, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-    const txt = INT.id === 'metro' ? (tr.at === INT.stop ? 'Train boarding! ' + Math.ceil(tr.dwell) + 's' : 'Next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's') : (tr.at >= 0 ? 'Stopped: ' + STOPN[tr.at] : 'Next: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'); label(txt, px + 107, py + hgt - 12, 13, '#fff');
+    for (let q = 0; q < 3; q++) { const t = trainAt(q); ctx.fillStyle = INT.id === 'train' && q === (INT.tr || 0) ? '#ff5a5a' : '#ff9a5a'; ctx.beginPath(); ctx.arc(lx, y0 + Math.min(t.fpos, NS - 1) * rowH, 6, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+    const tr0 = [0, 1, 2].map(q => trainAt(q)).find(t => t.at === INT.stop), txt = INT.id === 'metro' ? (tr0 ? 'Train boarding! ' + Math.ceil(tr0.dwell) + 's' : 'Next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's') : (tr.at >= 0 ? 'Stopped: ' + STOPN[tr.at] : 'Next: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'); label(txt, px + 107, py + hgt - 12, 13, '#fff');
   }
 
   // ------------------------------------------------------------------ crimes you can pull off (hold E): graffiti, break-ins, ATMs, robberies, chop shop
@@ -1384,7 +1385,7 @@ if (!HWY) {
   }
   function wrap(t, x, y, mw, lh) { const words = t.split(' '); let line = ''; for (const w of words) { const test = line + w + ' '; if (ctx.measureText(test).width > mw && line) { ctx.fillText(line, x, y); line = w + ' '; y += lh; } else line = test; } ctx.fillText(line, x, y); }
   function promptText() {
-    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(), tn = talkNpc(); if (tn && !(sp && sp.hold)) return K + ': Talk to ' + tn.name; if (!sp) return ''; if (sp.id === 'board') { const tr = trainAt(); return tr.at === INT.stop ? K + ': Board the train ($' + TFARE + ', leaves in ' + Math.ceil(tr.dwell) + 's)' : 'Waiting... next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's'; } if (sp.id === 'doors') { const tr = trainAt(); return tr.at >= 0 ? K + ': Get off at ' + STOPN[tr.at] : 'Doors closed. Next stop: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'; } if (sp.hold) return clock < (crimeCd[ck(sp.id)] || 0) ? 'Already cleaned out. Come back later.' : 'HOLD ' + K + ': ' + sp.label; return K + ': ' + sp.label; }
+    const K = touch.on ? 'USE' : 'E'; if (INT) { const sp = intSpot(), tn = talkNpc(); if (tn && !(sp && sp.hold)) return K + ': Talk to ' + tn.name; if (!sp) return ''; if (sp.id === 'board') { const tr = [0, 1, 2].map(q => trainAt(q)).find(t => t.at === INT.stop) || { at: -1 }; return tr.at === INT.stop ? K + ': Board the train ($' + TFARE + ', leaves in ' + Math.ceil(tr.dwell) + 's)' : 'Waiting... next train in ' + Math.ceil(nextTrainIn(INT.stop)) + 's'; } if (sp.id === 'doors') { const tr = trainAt(); return tr.at >= 0 ? K + ': Get off at ' + STOPN[tr.at] : 'Doors closed. Next stop: ' + STOPN[tr.to] + ' in ' + Math.ceil(tr.eta) + 's'; } if (sp.hold) return clock < (crimeCd[ck(sp.id)] || 0) ? 'Already cleaned out. Come back later.' : 'HOLD ' + K + ': ' + sp.label; return K + ': ' + sp.label; }
     if (P.veh) { const z2 = nearZone(); return z2 && z2.id === 'chop' ? 'Chop shop: slow down inside the ring' : ''; }
     const jt = holdTarget(); if (jt) return 'HOLD ' + K + ': ' + jt.label;
     const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'station') return K + ': Link light rail station'; if (z.id === 'ramp') return 'Highway: drive a car in here'; if (z.id === 'garage') return 'Drive a car in here!'; if (z.id === 'chop') return 'Drive a stolen car in here for cash'; }
