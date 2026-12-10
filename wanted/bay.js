@@ -54,17 +54,17 @@
 
   // special buildings: [i, j, id, name, key]
   const SPECIALS = [
-    [24, 30, 'tower', 'Skyline Tower', 'tower'], [22, 33, 'police', 'Police HQ', 'police1'], [26, 29, 'hospital', 'Neon General', 'hosp1'], [23, 35, 'gun', 'BANG & CO', 'gun1'],
+    [24, 30, 'tower', 'Skyline Tower', 'tower'], [22, 33, 'police', 'Police HQ', 'police1'], [26, 29, 'hospital', 'Neon General', 'hosp1'], [23, 35, 'gun', 'Bang Auto Parts', 'gun1'],
     [25, 36, 'safe', 'Safehouse', 'safe'], [22, 29, 'garage', 'Fresh Coat Garage', 'garage1'], [25, 33, 'bank', 'Neon Bank', 'bank'], [26, 31, 'mall', 'Neon Mall', 'mall'], [24, 34, 'station', 'Downtown Station', 'st-down'],
-    [41, 35, 'bank', 'Bellview Trust', 'bellbank'], [40, 34, 'police', 'Bellview PD', 'police2'], [42, 37, 'hospital', 'Bellview Medical', 'hosp2'], [40, 37, 'gun', 'BANG & CO Eastside', 'gun2'], [41, 38, 'garage', 'Eastside Paint & Body', 'garage2'],
+    [41, 35, 'bank', 'Bellview Trust', 'bellbank'], [40, 34, 'police', 'Bellview PD', 'police2'], [42, 37, 'hospital', 'Bellview Medical', 'hosp2'], [40, 37, 'gun', 'Bang Auto Parts Eastside', 'gun2'], [41, 38, 'garage', 'Eastside Paint & Body', 'garage2'],
     [36, 32, 'manor', 'Hillcrest Manor', 'manor'],
     [43, 12, 'jacob', "Jacob's Mansion", 'jacob'],
     [3, 33, 'ranger', 'Ranger Station', 'ranger'],
-    [29, 4, 'station', 'Everdale Station', 'st-ever'], [28, 5, 'police', 'Everdale PD', 'police3'], [30, 4, 'gun', 'BANG & CO Everdale', 'gun3'],
+    [29, 4, 'station', 'Everdale Station', 'st-ever'], [28, 5, 'police', 'Everdale PD', 'police3'], [30, 4, 'gun', 'Bang Auto Parts Everdale', 'gun3'],
     [24, 11, 'station', 'Lynnhaven Station', 'st-lynn'], [24, 23, 'station', 'Fairmont Station', 'st-fair'], [28, 46, 'station', 'Beacon Hill Station', 'st-beacon'],
-    [26, 53, 'station', 'Sea-Tac Station', 'st-seatac'], [27, 59, 'station', 'Kent Station', 'st-kent'], [26, 67, 'station', 'Maple Grove Station', 'st-maple'],
-    [19, 72, 'station', 'Port Rusty Station', 'st-rusty'], [20, 71, 'fence', "Rusty's Pawn", 'fence'], [22, 73, 'chop', 'Chop Shop', 'chop'], [14, 72, 'dock', 'The Docks', 'dock'],
-    [18, 74, 'police', 'Port Rusty PD', 'police4'], [17, 72, 'hospital', 'Port Rusty General', 'hosp3'], [21, 74, 'garage', 'Rusty Paint & Body', 'garage3'], [20, 72, 'gun', 'BANG & CO Port', 'gun4'],
+    [26, 53, 'station', 'Sea-Tac Station', 'st-seatac'], [26, 54, 'airport', 'Sea-Tac Airport', 'airport'], [27, 59, 'station', 'Kent Station', 'st-kent'], [26, 67, 'station', 'Maple Grove Station', 'st-maple'],
+    [19, 72, 'station', 'Port Rusty Station', 'st-rusty'], [20, 71, 'fence', "Rusty's Pawn", 'fence'], [22, 73, 'chop', 'Tow Yard', 'chop'], [14, 72, 'dock', 'The Docks', 'dock'],
+    [18, 74, 'police', 'Port Rusty PD', 'police4'], [17, 72, 'hospital', 'Port Rusty General', 'hosp3'], [21, 74, 'garage', 'Rusty Paint & Body', 'garage3'], [20, 72, 'gun', 'Bang Auto Parts Port', 'gun4'],
     [33, 56, 'hospital', 'Rentonvale Clinic', 'hosp4'], [36, 21, 'police', 'Kirkwood PD', 'police5'], [44, 24, 'hospital', 'Redwater Medical', 'hosp5']
   ];
   // road lines through the wild: [name, [[i,j] corner nodes...]] (freeways, bridges and the park road); consecutive nodes share a row or column
@@ -149,6 +149,6 @@
     const stations = SPECIALS.filter(s => s[2] === 'station').sort((a, b) => a[1] - b[1]).map(s => ({ i: s[0], j: s[1], name: s[3], key: s[4] }));
     const MAJOR = ['downtown', 'bellview', 'rusty', 'everdale', 'lynnhaven', 'redwater', 'kirkwood', 'issa', 'maple', 'kent', 'auburn', 'bothwell', 'pinecrest', 'hillcrest', 'rentonvale', 'seatac', 'harborrow', 'northgate', 'fairmont', 'westpoint', 'gig', 'willow', 'snoq', 'federal'];
     const labels = TOWNS.filter(t => MAJOR.includes(t[0])).map(t => ({ name: t[1], i: t[2], j: t[3] }));
-    return { NX, NY, T, AR, labels, areas: areaNames, special, road, fwy, bridge, stations, freeNames: FREEWAYS.map(f => f[0]) };
+    return { NX, NY, T, AR, labels, areas: areaNames, special, road, fwy, bridge, stations, freeNames: FREEWAYS.map(f => f[0]), mapLabels: [['PUGET SOUND', 10.5, 20, '#bfe3ff'], ['LAKE WASH.', 32.5, 22, '#bfe3ff'], ['CASCADES', 55, 14, '#fff'], ['REDWOOD NP', 3, 50, '#d8ffd0']] };
   };
 })();

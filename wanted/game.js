@@ -1,4 +1,4 @@
-/* WANTED - a top-down open-world action game set in Greater Neon Bay, a Seattle-style metro region (cartoon action, 12+: no blood, knocked-out characters see stars). The map comes from bay.js. */
+/* DRIVE CLEAN (folder: wanted) - a top-down open-world driving game set in Greater Neon Bay, a Seattle-style metro region (cartoon action, 12+: no blood, knocked-out characters see stars). The map comes from bay.js. */
 (() => {
   'use strict';
   const cv = document.getElementById('game'), ctx = cv.getContext('2d'), W = 960, H = 640, TAU = Math.PI * 2;
@@ -29,8 +29,8 @@
   let NX = 10, NY = 10, WORLD = 3200, WORLDY = 3200, HWY = false, DIST = null;   // the district you are in (each district is its own grid of blocks)
   // One huge seamless region (a Seattle-style metro area): a big downtown, lakes and a sound crossed by bridges, freeways, suburbs, small towns, farms, a national park and mountains. See bay.js.
   const HW = {};
-  const BAY = window.BAYGEN();
-  const DISTS = { bay: { name: 'Greater Neon Bay', NX: BAY.NX, NY: BAY.NY, bay: BAY, seed: 7, tags: 0.3, atms: 0.12, special: BAY.special } };
+  const BAY = window.BAYGEN(), PDX = window.PDXGEN();
+  const DISTS = { bay: { name: 'Greater Neon Bay', NX: BAY.NX, NY: BAY.NY, bay: BAY, seed: 7, tags: 0, atms: 0, special: BAY.special }, pdx: { name: 'Portland Metro', NX: PDX.NX, NY: PDX.NY, bay: PDX, seed: 11, tags: 0, atms: 0, special: PDX.special } };
   const WORLDS = {}; let trans = null, rampCd = 0, clock = 0;
   function pickMix(mix, r) { let a = 0; for (const [t, p] of mix) { a += p; if (r < a) return t; } return mix[0][0]; }
   const BCOL = ['#d98c6b', '#7aa6c2', '#c9b26a', '#9a86c9', '#6bb59a', '#d26a7a', '#8fa0b5', '#e0a95a', '#b5c26a', '#c97ab0'];
@@ -52,7 +52,7 @@
       const addB = (x, y, w, h, col, lv, extra) => { const s = Object.assign({ x, y, w, h, kind: 'bld', col, lv, sd: rng() }, extra || {}); c.solids.push(s); return s; };
       if (c.type === 'water') c.solids.push({ x: c.x, y: c.y, w: c.w, h: c.h, kind: 'water' });
       else if (c.type === 'bld') {
-        if (c.special) { addB(ix, iy, iw, ih, { police: '#4a6fa5', hospital: '#e8eef2', gun: '#d9863a', safe: '#8a5fb5', garage: '#3fa58a', station: '#4a8fa8', fence: '#8a7a5a', manor: '#e0d2b4', chop: '#b5583a', tower: '#35456b', jacob: '#d8c6a4', ranger: '#7a5a32' }[c.special], c.special === 'tower' ? 7 : 2, { big: true, sign: c.special }); }
+        if (c.special) { addB(ix, iy, iw, ih, { airport: '#9aa8c0', police: '#4a6fa5', hospital: '#e8eef2', gun: '#d9863a', safe: '#8a5fb5', garage: '#3fa58a', station: '#4a8fa8', fence: '#8a7a5a', manor: '#e0d2b4', chop: '#b5583a', tower: '#35456b', jacob: '#d8c6a4', ranger: '#7a5a32' }[c.special], c.special === 'tower' ? 7 : 2, { big: true, sign: c.special, nm: c.spName }); }
         else { const lay = Math.floor(rng() * 4), g = 10, col = () => BCOL[Math.floor(rng() * BCOL.length)];
           if (lay === 0) addB(ix, iy, iw, ih, col(), 1 + Math.floor(rng() * 3));
           else if (lay === 1) { const w1 = Math.floor(iw * rr(0.4, 0.6)); addB(ix, iy, w1 - g / 2, ih, col(), 1 + Math.floor(rng() * 3)); addB(ix + w1 + g / 2, iy, iw - w1 - g / 2, ih, col(), 1 + Math.floor(rng() * 3)); }
@@ -88,13 +88,13 @@
       } else if (c.type === 'plaza') {
         c.solids.push({ x: cx - 28, y: cy - 28, w: 56, h: 56, kind: 'fountain' });
         for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c.solids.push({ x: cx + ox * 90 - 12, y: cy + oy * 90 - 12, w: 24, h: 24, kind: 'planter' });
-        if (c.special === 'mall') { c.solids.push({ x: ix, y: iy, w: iw, h: 54, kind: 'bld', col: '#e0a1d4', lv: 3, big: true, sign: 'mall', sd: 0.3 }); c.solids.push({ x: cx - 70, y: cy + 50, w: 30, h: 20, kind: 'crate' }, { x: cx + 40, y: cy + 50, w: 30, h: 20, kind: 'crate' }); }
+        if (c.special === 'mall') { c.solids.push({ x: ix, y: iy, w: iw, h: 54, kind: 'bld', col: '#e0a1d4', lv: 3, big: true, sign: 'mall', nm: c.spName, sd: 0.3 }); c.solids.push({ x: cx - 70, y: cy + 50, w: 30, h: 20, kind: 'crate' }, { x: cx + 40, y: cy + 50, w: 30, h: 20, kind: 'crate' }); }
       } else if (c.type === 'lot') {
         for (let k = 0; k < 5; k++) { const pc = BCOL[Math.floor(rng() * BCOL.length)], px = ix + 16 + k * 36; if (rng() < 0.7) c.solids.push({ x: px, y: iy + 10, w: 24, h: 46, kind: 'pcar', col: pc }); if (rng() < 0.6) c.solids.push({ x: px, y: iy + ih - 56, w: 24, h: 46, kind: 'pcar', col: BCOL[Math.floor(rng() * BCOL.length)] }); }
       } else if (c.type === 'dock') {
         for (let k = 0; k < 9; k++) { const w = 26 + Math.floor(rng() * 14); c.solids.push({ x: ix + 20 + rng() * (iw - 70), y: iy + 20 + rng() * (ih - 70), w, h: w, kind: 'crate' }); }
       } else if (c.type === 'arena') {
-        c.solids.push({ x: ix, y: iy, w: iw, h: 70, kind: 'bld', col: '#d9d2c0', lv: 3, big: true, sign: 'bank', sd: 0.5 });
+        c.solids.push({ x: ix, y: iy, w: iw, h: 70, kind: 'bld', col: '#d9d2c0', lv: 3, big: true, sign: 'bank', nm: c.spName, sd: 0.5 });
         for (const [ox, oy] of [[-1, 0], [1, 0], [-1, 1], [1, 1], [0, 0.5]]) c.solids.push({ x: cx + ox * 70 - 15, y: cy + 20 + oy * 55 - 15, w: 30, h: 30, kind: 'crate' });
       }
       // overlapping crates / trees (placed at random) get culled so nothing is drawn on top of a building
@@ -102,7 +102,7 @@
       if (!HWY && (c.type === 'bld' || c.type === 'ware') && !c.special) for (const s of c.solids) if (s.kind === 'bld' && Math.abs(s.y + s.h - (iy + ih)) < 1.5) { const q = rng(); if (q < (cfg.atms || 0)) jobs.push({ type: 'atm', x: s.x + Math.min(24, s.w / 3), y: s.y + s.h + 13, until: 0 }); else if (q < (cfg.atms || 0) + (cfg.tags || 0)) jobs.push({ type: 'tag', x: s.x + s.w * (0.3 + rng() * 0.4), y: s.y + s.h + 13, until: 0, col: Math.floor(rng() * 5) }); }
       if (HWY && cfg.exits) for (const ex of cfg.exits) c.solids = c.solids.filter(q => (q.x + q.w < ex.x - 80 - (q.r || 0) || q.x > ex.x + 80 + (q.r || 0) || q.y + q.h < B + R / 2) && !(q.y < B && q.x + q.w > ex.x - 400 && q.x < ex.x - 80));
       cells[i][j] = c;
-      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, key: c.spKey, x: zx, y: zy, r: c.special === 'chop' ? 54 : 42, name: c.spName || { police: 'Police HQ', hospital: 'Neon General', gun: 'BANG & CO', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks', station: 'Metro Station', fence: "Rusty's Pawn", chop: 'Chop Shop', manor: 'Hillcrest Manor', tower: 'Skyline Tower', jacob: "Jacob's Mansion", ranger: 'Ranger Station' }[c.special], col: { police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff', station: '#6fd0ff', fence: '#c9a46a', chop: '#ff7a4a', manor: '#f0e0b0', tower: '#ff8a8a', jacob: '#ffd0a0', ranger: '#9be09b' }[c.special] }); }
+      if (c.special) { const zx = c.x + c.w / 2, zy = c.y - 28; zones.push({ id: c.special, key: c.spKey, x: zx, y: zy, r: c.special === 'chop' ? 54 : 42, name: c.spName || { airport: 'Airport', police: 'Police HQ', hospital: 'Neon General', gun: 'Bang Auto Parts', safe: 'Safehouse', garage: 'Fresh Coat Garage', bank: 'Neon Bank', mall: 'Neon Mall', dock: 'The Docks', station: 'Metro Station', fence: "Rusty's Pawn", chop: 'Chop Shop', manor: 'Hillcrest Manor', tower: 'Skyline Tower', jacob: "Jacob's Mansion", ranger: 'Ranger Station' }[c.special], col: { airport: '#cfe0ff', police: '#5a8ae0', hospital: '#ffffff', gun: '#ff9a3a', safe: '#b98aff', garage: '#4fe0b0', bank: '#e6d9a0', mall: '#ff9ad9', dock: '#9ac0ff', station: '#6fd0ff', fence: '#c9a46a', chop: '#ff7a4a', manor: '#f0e0b0', tower: '#ff8a8a', jacob: '#ffd0a0', ranger: '#9be09b' }[c.special] }); }
     } }
     for (const rp of cfg.ramps || []) { const h = HW[rp.hw], other = id === h.a ? h.b : h.a; zones.push({ id: 'ramp', hw: rp.hw, exit: !!rp.exit, x: rp.x, y: rp.y, dx: rp.dx, dy: rp.dy, r: 66, name: rp.name || ((rp.hw === 'hw5' ? 'Road to ' : 'Highway to ') + DISTS[other].name), col: '#ffd23f' }); }
     const road = new Uint8Array((NX + 1) * (NY + 1)), roadable = t => t !== 'water' && t !== 'forest' && t !== 'peak' && t !== 'meadow', wetSolids = [];
@@ -152,7 +152,7 @@
   let world3d = false; const TILT = 0.6;   // camera tilt: the world is squashed vertically for a Don't Starve style three-quarter view
   const S = { MENU: 0, PLAY: 1, SHOP: 2, PAUSE: 3, BANK: 4, TRAIN: 5, TALK: 6 };
   let state = S.MENU, time = 0, dayT = 0.3, shake = 0, buttons = [];
-  let cars = [], peds = [], foes = [], bullets = [], items = [], parts = [], floats = [];
+  let OWN = null, cars = [], peds = [], foes = [], bullets = [], items = [], parts = [], floats = [];
   let heat = 0, lostT = 0, sirenT = 0, copCd = 0, flow = null, flowT = 0, banner = null, busted = 0, paused = false, msgs = [], garageT = 0, shopMsg = '';
   const cam = { x: 0, y: 0, z: 1 };
   const WEAPONS = [
@@ -162,8 +162,8 @@
     { n: 'Shotgun', dmg: 9, rate: 0.75, spd: 700, spr: 0.3, pel: 6, range: 300, col: '#ff9a6b', price: 600, pack: 16, packPrice: 50, max: 64 },
     { n: 'Rifle', dmg: 34, rate: 0.4, spd: 1150, spr: 0.012, pel: 1, range: 900, col: '#b4f08a', price: 1000, pack: 30, packPrice: 60, max: 120 }
   ];
-  const P = { x: 0, y: 0, a: 0, hp: 100, max: 100, flags: {}, haul: 0, armor: 0, cash: 0, w: 0, wp: [], veh: null, cd: 0, r: 10, flash: 0, sprint: 0, ko: 0, vx: 0, vy: 0, anim: 0, kills: 0 };
-  function freshPlayer() { P.hp = 100; P.armor = 0; P.cash = 200; P.w = 0; P.veh = null; P.wp = [{ own: true, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }]; P.bag = new Array(9).fill(null); P.bank = 0; P.outfit = 0; heat = 0; lostT = 0; P.flags = {}; P.haul = 0; syncRevenge(); applyFlags(); }
+  const P = { x: 0, y: 0, a: 0, hp: 100, max: 100, flags: {}, done: {}, haul: 0, armor: 0, cash: 0, w: 0, wp: [], veh: null, cd: 0, r: 10, flash: 0, sprint: 0, ko: 0, vx: 0, vy: 0, anim: 0, kills: 0 };
+  function freshPlayer() { P.done = {}; P.hp = 100; P.armor = 0; P.cash = 200; P.w = 0; P.veh = null; P.wp = [{ own: true, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }, { own: false, ammo: 0 }]; P.bag = new Array(9).fill(null); P.bank = 0; P.outfit = 0; heat = 0; lostT = 0; P.flags = {}; P.haul = 0; syncRevenge(); applyFlags(); }
   // 9-slot backpack: guns, medkits and armor vests each take a slot (medkits and vests stack up to 5). Fists are always available.
   const bagFree = () => P.bag.findIndex(s => !s);
   function addGunToBag(w) { const i = bagFree(); if (i < 0) return false; P.bag[i] = { t: 'gun', w }; P.wp[w].own = true; return true; }
@@ -219,7 +219,7 @@
     for (const k of carCircles(c)) { const r = pushOut(k.x, k.y, k.r); if (r.hit) { c.x += r.x - k.x; c.y += r.y - k.y; const imp = Math.abs(c.v); if (imp > 70 && c.hitT <= 0) { hurtCar(c, imp * 0.1); c.hitT = 0.25; shake = Math.max(shake, Math.min(8, imp / 40)); blip(110, 0.12, 'sawtooth', 0.05, 0.5); puff(k.x, k.y, '#ddd', 4, 80, 0.4); } c.v *= 0.55; if (c === P.veh) c.v *= 0.9; } }
     c.hitT -= dt; c.honk -= dt;
   }
-  function hurtCar(c, d) { if (c.dead) return; c.hp -= d; if (c.hp <= 0) { c.hp = 0; c.dead = 40; c.v *= 0.3; puff(c.x, c.y, '#555', 14, 90, 0.9); if (c === P.veh) { say('The car broke down!', '#ffb'); exitCar(true); } } }
+  function hurtCar(c, d) { if (c.dead) return; c.hp -= d; if (c.own && c.hp < 4) c.hp = 4; if (c.hp <= 0) { c.hp = 0; c.dead = 40; c.v *= 0.3; puff(c.x, c.y, '#555', 14, 90, 0.9); if (c === P.veh) { say('The car broke down!', '#ffb'); exitCar(true); } } }
   function collideCars() {
     const all = cars; for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
       const A = all[a], Bc = all[b]; if (Math.abs(A.x - Bc.x) > 70 || Math.abs(A.y - Bc.y) > 70) continue;
@@ -227,7 +227,7 @@
       for (const p of carCircles(A)) for (const q of carCircles(Bc)) { const d = Math.hypot(p.x - q.x, p.y - q.y), mr = p.r + q.r; if (d < mr && d > 0.01) {
         const nx = (p.x - q.x) / d, ny = (p.y - q.y) / d, ov = (mr - d) / 2, rel = Math.abs(A.v) + Math.abs(Bc.v);
         A.x += nx * ov; A.y += ny * ov; Bc.x -= nx * ov; Bc.y -= ny * ov;
-        if (rel > 90 && A.hitT <= 0) { const dm = rel * 0.07; hurtCar(A, dm); hurtCar(Bc, dm); A.hitT = Bc.hitT = 0.3; blip(95, 0.1, 'sawtooth', 0.05, 0.5); puff((p.x + q.x) / 2, (p.y + q.y) / 2, '#fff', 3, 90, 0.3); if (A === P.veh || Bc === P.veh) { shake = Math.max(shake, 6); const o = A === P.veh ? Bc : A; if (o.kind === 'cop') addHeat(8); else if (o.kind === 'traffic') { o.honk = 1; if (copNear(400)) addHeat(6); } } }
+        if (rel > 90 && A.hitT <= 0) { const dm = rel * 0.07; hurtCar(A, dm); hurtCar(Bc, dm); A.hitT = Bc.hitT = 0.3; blip(95, 0.1, 'sawtooth', 0.05, 0.5); puff((p.x + q.x) / 2, (p.y + q.y) / 2, '#fff', 3, 90, 0.3); if (A === P.veh || Bc === P.veh) { shake = Math.max(shake, 6); const o = A === P.veh ? Bc : A; if (o.kind === 'cop') addHeat(4); else if (o.m === 'cop') violate('crashed into a patrol car', 300, 2); else { o.honk = 1; violate('crash', 150, 1); } } }
         const t = A.v; A.v = A.v * 0.6 + Bc.v * 0.15; Bc.v = Bc.v * 0.6 + t * 0.15;
       } }
     }
@@ -252,9 +252,10 @@
   const onFwy = c => { const pi = c.ti - DV[c.dir].x, pj = c.tj - DV[c.dir].y; return edgeFwy(pi, pj, c.dir); };
   function trafficAI(c, dt) {
     let tx, ty, spd = 130 * (c.spdMul || 1) * (onFwy(c) ? 1.6 : 1);
+    let hold = false, dsp = 0;
     if (c.wps.length) { const w = c.wps[0]; tx = w.x; ty = w.y; spd = 85 * (c.spdMul || 1); if (Math.hypot(c.x - w.x, c.y - w.y) < 20) { c.wps.shift(); if (!c.wps.length && c.pend) { c.dir = c.pend.dir; c.ti = c.pend.ti; c.tj = c.pend.tj; c.pend = null; } } }
-    else { const T = node(c.ti, c.tj), lo = laneOff(c.dir); tx = T.x - DV[c.dir].x * 58 + lo.x; ty = T.y - DV[c.dir].y * 58 + lo.y; if (Math.hypot(c.x - tx, c.y - ty) < 36 || (c.x - tx) * DV[c.dir].x + (c.y - ty) * DV[c.dir].y > 0) planTurn(c); if (c.wps.length) { tx = c.wps[0].x; ty = c.wps[0].y; } }
-    const blocked = aheadBlocked(c, 14 + Math.abs(c.v) * 0.28); if (blocked) c.blockT = (c.blockT || 0) + dt; else c.blockT = 0;
+    else { const T = node(c.ti, c.tj), lo = laneOff(c.dir); tx = T.x - DV[c.dir].x * 58 + lo.x; ty = T.y - DV[c.dir].y * 58 + lo.y; dsp = Math.hypot(c.x - tx, c.y - ty); const past = (c.x - tx) * DV[c.dir].x + (c.y - ty) * DV[c.dir].y > 0; if (!c.target && !past && dsp < 150 && isSig(c.ti, c.tj)) { const sg = sigState(c.ti, c.tj, c.dir % 2); hold = sg === 2 || (sg === 1 && dsp > 70); } if (!hold && (dsp < 36 || past)) planTurn(c); if (c.wps.length) { tx = c.wps[0].x; ty = c.wps[0].y; } }
+    const blocked = aheadBlocked(c, 14 + Math.abs(c.v) * 0.28) || (hold && dsp < 110 + Math.abs(c.v) * 0.25); if (blocked) c.blockT = (c.blockT || 0) + dt; else c.blockT = 0;
     const want = Math.atan2(ty - c.y, tx - c.x), str = clamp(angDiff(want, c.a) * 2.4, -1, 1);
     stepCar(c, blocked ? -0.5 : (c.v < spd ? 0.7 : -0.2), str, blocked && c.v > 20, dt);
     if (Math.abs(c.v) < 6) c.stuck += dt; else c.stuck = 0; if ((c.stuck > 14 || c.blockT > 18) && !c.target) c.vanish = true;
@@ -276,6 +277,7 @@
     const want = Math.atan2(ty - c.y, tx - c.x); let thr = 1, str = clamp(angDiff(want, c.a) * 2.6, -1, 1);
     if (Math.abs(angDiff(want, c.a)) > 1.3 && c.v > 120) thr = 0.2;
     if (c.stuck > 1.2) { thr = -1; str = -str || 1; if (c.stuck > 2.4) c.stuck = 0; }
+    if ((LAWV.pull || stars() <= 1) && d < 130) { thr = 0; c.v *= Math.pow(0.04, dt); c.stuck = 0; }
     c.boost = 1 + star * 0.03; if (!P.veh && d < 230 && c.cops === 0) thr = 0.15; stepCar(c, thr, str, false, dt); c.flash += dt * 8;
     if (Math.abs(c.v) < 10) c.stuck += dt; else if (Math.abs(c.v) > 40) c.stuck = 0;
     if (c.stuck > 5 && !c.dead) { const n = nearNode(c.x, c.y); c.x = n.i * B + 20; c.y = n.j * B + 60; c.stuck = 0; c.v = 0; }
@@ -289,7 +291,7 @@
       const q0 = nodeNear(1500), i = q0.i, j = q0.j, d = rint(0, 3), ni = i + DV[d].x, nj = j + DV[d].y; if (!edgeOpen(i, j, d)) continue;
       const f = rnd(0.2, 0.8), lo = laneOff(d), x = i * B + DV[d].x * B * f + lo.x, y = j * B + DV[d].y * B * f + lo.y; if (Math.hypot(x - P.x, y - P.y) < 520 || Math.hypot(x - P.x, y - P.y) > 1500) continue;
       if (cars.some(o => Math.hypot(o.x - x, o.y - y) < 70)) continue;
-      const r = Math.random(), model = r < 0.3 ? 'sedan' : r < 0.55 ? 'hatch' : r < 0.7 ? 'van' : r < 0.85 ? 'taxi' : 'sports'; const c = mkCar(x, y, d * Math.PI / 2, model, 'traffic'); c.dir = d; c.ti = ni; c.tj = nj; c.v = 90; cars.push(c); return c;
+      const r = Math.random(), model = r < 0.1 ? 'cop' : r < 0.3 ? 'sedan' : r < 0.55 ? 'hatch' : r < 0.7 ? 'van' : r < 0.85 ? 'taxi' : 'sports'; const c = mkCar(x, y, d * Math.PI / 2, model, 'traffic'); if (model === 'cop') c.patrol = true; c.dir = d; c.ti = ni; c.tj = nj; c.v = 90; cars.push(c); return c;
     } return null;
   }
   function spawnCop(swat) {
@@ -340,7 +342,7 @@
   function fireBullet(o, ang, wp, own, dmgMul) {
     for (let k = 0; k < wp.pel; k++) { const a = ang + rnd(-wp.spr, wp.spr), sp = wp.spd * rnd(0.92, 1.05); bullets.push({ x: o.x + Math.cos(a) * 16, y: o.y + Math.sin(a) * 16, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: wp.dmg * (dmgMul || 1), own, life: wp.range / wp.spd, col: wp.col, pel: wp.pel }); }
   }
-  function playerFire() {
+  function playerFire() { return;
     if (P.w === 0) { if (P.ko <= 0) punch(); return; }
     const w = WEAPONS[P.w], st = P.wp[P.w]; if (P.cd > 0 || P.ko > 0) return; const free = INT && INT.rangeT > 0; if (st.ammo <= 0 && !free) { if (P.cd <= 0) { blip(200, 0.05, 'square', 0.03, 0.8); P.cd = 0.25; } return; }
     P.cd = w.rate; if (!free) st.ammo--; fireBullet(P, P.a, w, 'p'); P.flash = 0.07; blip(P.w === 3 ? 130 : P.w === 4 ? 170 : 380, 0.08, 'square', 0.045, 0.45);
@@ -348,7 +350,7 @@
   }
   const FOE = { thug: { hp: 42, r: 10, spd: 78, dmg: 4, rate: 1.3, spr: 0.18, col: '#e8703a', pel: 1, bul: 430 }, brute: { hp: 95, r: 13, spd: 62, dmg: 3.5, rate: 1.9, spr: 0.3, col: '#c4402a', pel: 3, bul: 380 }, boss: { hp: 520, r: 17, spd: 70, dmg: 4, rate: 1.6, spr: 0.22, col: '#7a2bd9', pel: 3, bul: 450 }, cop: { hp: 45, r: 10, spd: 95, dmg: 4, rate: 1.1, spr: 0.14, col: '#7ad0ff', pel: 1, bul: 460 }, swat: { hp: 85, r: 11, spd: 88, dmg: 4.5, rate: 1.3, spr: 0.18, col: '#7ad0ff', pel: 2, bul: 420 } };
   function mkFoe(x, y, kind, fac) { const f = FOE[kind]; return { x, y, r: f.r, hp: f.hp, max: f.hp, fac: fac || 'gang', kind, cd: rnd(0.6, 1.8), ko: 0, a: 0, anim: rnd(0, 6), burst: 0, vx: 0, vy: 0, mission: false, home: { x, y } }; }
-  function foeShoot(f, tgt) {
+  function foeShoot(f, tgt) { return;
     const d = FOE[f.kind], a = Math.atan2(tgt.y - f.y, tgt.x - f.x); f.a = a;
     for (let k = 0; k < d.pel; k++) { const aa = a + rnd(-d.spr, d.spr) * (d.pel > 1 ? 1.4 : 1); bullets.push({ x: f.x + Math.cos(aa) * 14, y: f.y + Math.sin(aa) * 14, vx: Math.cos(aa) * d.bul, vy: Math.sin(aa) * d.bul, dmg: d.dmg, own: f.fac === 'cop' ? 'c' : 'g', life: 0.9, col: f.fac === 'cop' ? '#9fe8ff' : '#ffb25a', pel: 1 }); }
     blip(f.fac === 'cop' ? 520 : 300, 0.07, 'square', 0.025, 0.5);
@@ -377,6 +379,7 @@
   // ------------------------------------------------------------------ player: on foot and behind the wheel
   const inp = { mx: 0, my: 0, ax: 0, ay: 0, aimA: null, fire: false, brake: false, sprint: false, act: false, hold: false, swap: 0, pick: -1 };
   function enterCar(c) {
+    if (!c.own) { say('That is not your car.', '#ffb'); return; }
     if (c.dead) { say('That car is wrecked.', '#ffb'); return; }
     if (c.kind === 'traffic') { const a = c.a + Math.PI / 2; peds.push({ x: c.x + Math.cos(a) * 30, y: c.y + Math.sin(a) * 30, r: 9, hp: 20, n: null, prev: null, tx: 0, ty: 0, sp: 50, skin: pick(SKIN), shirt: pick(SHIRT), hair: '#333', ko: 0, fear: 5, a, anim: 0, vx: 0, vy: 0, fx: c.x, fy: c.y }); peds[peds.length - 1].n = nearPedNode(peds[peds.length - 1]); addHeat(copNear(450) ? 20 : 4); say('Carjacked!', '#ffd23f'); }
     c.kind = 'player'; c.driver = true; c.wps = []; P.veh = c; c.target = false; blip(260, 0.1, 'triangle', 0.05, 1.5);
@@ -397,12 +400,12 @@
     if (P.veh) {
       const c = P.veh; let thr = 0, rot = 0; const mag = Math.min(1, Math.hypot(inp.mx, inp.my));
       if (mag > 0.1) { const diff = angDiff(Math.atan2(inp.my, inp.mx), c.a), ad = Math.abs(diff); rot = clamp(diff, -4.2 * dt, 4.2 * dt); c.a += rot; thr = mag * (ad < 1.3 ? 1 : 0.4); if (ad > 2.2 && c.v > 60) thr = -0.6; }
-      stepCar(c, thr, 0, inp.brake, dt); c.sy = rot / Math.max(dt, 1e-3) * 0.4; P.x = c.x; P.y = c.y; P.a = c.a;
+      stepCar(c, thr, 0, inp.brake, dt); if (LAWV.limiter) { const mv = LAWV.lim / KMH * 0.96; if (c.v > mv) c.v += (mv - c.v) * Math.min(1, dt * 6); } c.sy = rot / Math.max(dt, 1e-3) * 0.4; P.x = c.x; P.y = c.y; P.a = c.a;
       engine(true, Math.abs(c.v) / MODELS[c.m].top); if (c.dead > 0) { c.dead -= dt; }
       if (inp.act) { if (Math.abs(c.v) < 170) exitCar(); else say('Slow down first!', '#ffb'); }
       if (c.hp < c.max * 0.4 && Math.random() < dt * 8) puff(c.x + Math.cos(c.a) * 18, c.y + Math.sin(c.a) * 18, c.hp < c.max * 0.2 ? '#444' : '#bbb', 1, 30, 0.8);
       // garage: park inside the glowing ring to clean the car and shake off the police
-      const g = zoneBy('garage'); if (g && Math.hypot(c.x - g.x, c.y - g.y) < g.r && Math.abs(c.v) < 70) { garageT += dt; if (garageT > 0.9) { if (P.cash >= 150 || (heat === 0 && c.hp >= c.max)) { if (heat > 0 || c.hp < c.max) { P.cash -= 150; heat = 0; lostT = 0; c.hp = c.max; c.dead = 0; c.col = pick(MODELS[c.m].cols.concat(['#ff7ab8', '#7affb0', '#7ad7ff'])); say('Fresh Coat! New paint, no more heat. -$150', '#7affd2'); blip(660, 0.3, 'triangle', 0.06, 1.6); } } else say('Need $150 for a fresh coat.', '#ffb'); garageT = -3; } } else if (garageT > 0) garageT = 0; else if (garageT < 0) garageT = Math.min(0, garageT + dt);
+      const g = zoneBy('garage'); if (g && Math.hypot(c.x - g.x, c.y - g.y) < g.r && Math.abs(c.v) < 70) { garageT += dt; if (garageT > 0.9) { if (P.cash >= 60 || (heat === 0 && c.hp >= c.max)) { if (heat > 0 || c.hp < c.max) { P.cash -= 60; heat = 0; lostT = 0; c.hp = c.max; c.dead = 0; c.col = pick(MODELS[c.m].cols.concat(['#ff7ab8', '#7affb0', '#7ad7ff'])); say('Fresh Coat! Repaired and repainted. -$60', '#7affd2'); blip(660, 0.3, 'triangle', 0.06, 1.6); } } else say('Need $60 for a fresh coat.', '#ffb'); garageT = -3; } } else if (garageT > 0) garageT = 0; else if (garageT < 0) garageT = Math.min(0, garageT + dt);
     } else {
       engine(false, 0); const m = Math.hypot(inp.mx, inp.my), sp = inp.sprint ? 165 : 135;
       let vx = 0, vy = 0; if (m > 0.05) { vx = inp.mx / Math.max(1, m) * sp; vy = inp.my / Math.max(1, m) * sp; }
@@ -410,7 +413,7 @@
       const r = pushOut(P.x, P.y, P.r); P.x = r.x; P.y = r.y;
       if (inp.aimA !== null) P.a = inp.aimA; else P.a = Math.atan2(inp.ay - P.y, inp.ax - P.x);
       if (inp.fire) playerFire();
-      if (inp.act) { if (INT) interiorAct(); else { const z = nearZone(); if (z && ENTER[z.id]) enterBuilding(z); else if (z && z.id === 'station') openTrain(); else if (!holdTarget()) { const c = nearestCar(58); if (c) enterCar(c); } } }
+      if (inp.act) { if (INT) interiorAct(); else { const z = nearZone(); if (z && ENTER[z.id]) enterBuilding(z); else if (z && z.id === 'station') openTrain(); else if (!holdTarget()) { const c = (OWN && Math.hypot(OWN.x - P.x, OWN.y - P.y) < 62) ? OWN : nearestCar(58); if (c) enterCar(c); } } }
       // cars and enemies can bump you
       if (!INT) for (const c of cars) if ((Math.abs(c.v) > 60) && !c.dead && Math.abs(c.x - P.x) < 50 && Math.abs(c.y - P.y) < 50) for (const q of carCircles(c)) if (Math.hypot(q.x - P.x, q.y - P.y) < q.r + P.r) { hurtPlayer(Math.abs(c.v) * 0.07); const a = Math.atan2(P.y - q.y, P.x - q.x); P.vx += Math.cos(a) * 160; P.vy += Math.sin(a) * 160; blip(140, 0.1, 'sawtooth', 0.05, 0.5); c.v *= 0.6; if (c.kind === 'cop') { P.invul = 0.4; } break; }
     }
@@ -418,7 +421,7 @@
   const nearZone = () => { for (const z of zones) if (Math.hypot(z.x - P.x, z.y - P.y) < z.r) return z; return null; };
   function carHits(dt) {
     for (const c of cars) { if (Math.abs(c.v) < 55 || c.dead) continue;
-      for (const p of peds) if (!p.ko && Math.abs(p.x - c.x) < 40 && Math.abs(p.y - c.y) < 40) for (const q of carCircles(c)) if (Math.hypot(q.x - p.x, q.y - p.y) < q.r + 8) { knockPed(p, Math.atan2(p.y - q.y, p.x - q.x) * 0.4 + c.a * 0.6, Math.abs(c.v) * 0.9, c === P.veh); scarePeds(p.x, p.y, 220); c.v *= 0.9; break; }
+      for (const p of peds) if (!p.ko && Math.abs(p.x - c.x) < 40 && Math.abs(p.y - c.y) < 40) for (const q of carCircles(c)) if (Math.hypot(q.x - p.x, q.y - p.y) < q.r + 8) { knockPed(p, Math.atan2(p.y - q.y, p.x - q.x) * 0.4 + c.a * 0.6, Math.abs(c.v) * 0.9, c === P.veh); scarePeds(p.x, p.y, 220); c.v *= 0.9; if (c === P.veh) violate('hit a pedestrian', 400, 2); break; }
       for (const f of foes) if (!f.ko && f.hp > 0 && Math.abs(f.x - c.x) < 40 && Math.abs(f.y - c.y) < 40) for (const q of carCircles(c)) if (Math.hypot(q.x - f.x, q.y - f.y) < q.r + f.r) { f.hp -= Math.abs(c.v) * 0.16; f.vx = Math.cos(c.a) * 120; f.vy = Math.sin(c.a) * 120; c.v *= 0.85; blip(150, 0.1, 'triangle', 0.05, 0.6); if (f.fac === 'cop') addHeat(10); break; }
     }
   }
@@ -427,7 +430,7 @@
   function spawnItem() {
     if (HWY) return;
     for (let t = 0; t < 10; t++) { const q0 = nearCell(rnd(-1300, 1300), rnd(-1300, 1300)), i = q0.i, j = q0.j; if (!walkable(cells[i][j].type)) continue; const q = pnPos({ i, j, k: rint(0, 3) }); const x = q.x + rnd(-30, 30), y = q.y + rnd(-30, 30); const d = Math.hypot(x - P.x, y - P.y); if (d < 200 || d > 1300 || pointSolid(x, y)) continue;
-      const r = Math.random(), it = { x, y }; if (r < 0.34) { it.t = 'cash'; it.v = rint(10, 45); } else if (r < 0.62) it.t = 'health'; else if (r < 0.82) it.t = 'armor'; else it.t = 'ammo'; items.push(it); return; }
+      const r = Math.random(), it = { x, y }; it.t = 'cash'; it.v = rint(5, 25); items.push(it); return; }
   }
   function updateItems(dt) {
     for (let k = items.length - 1; k >= 0; k--) { const it = items[k]; if (Math.hypot(it.x - P.x, it.y - P.y) < (P.veh ? 40 : 22) && busted <= 0) {
@@ -439,7 +442,7 @@
   }
   function manage(dt) {
     // despawn far entities, spawn new ones near the player but out of sight
-    cars = cars.filter(c => !c.vanish && (c === P.veh || c.target || Math.hypot(c.x - P.x, c.y - P.y) < 1700 || (c.kind === 'parked' && Math.hypot(c.x - P.x, c.y - P.y) < 2400)) && !(c.kind === 'cop' && c.leave > 12 && Math.hypot(c.x - P.x, c.y - P.y) > 500) && !(c.dead > 0 && c.dead < 0.5 && c !== P.veh) );
+    cars = cars.filter(c => !c.vanish && (c === P.veh || c === OWN || c.target || Math.hypot(c.x - P.x, c.y - P.y) < 1700 || (c.kind === 'parked' && Math.hypot(c.x - P.x, c.y - P.y) < 2400)) && !(c.kind === 'cop' && c.leave > 12 && Math.hypot(c.x - P.x, c.y - P.y) > 500) && !(c.dead > 0 && c.dead < 0.5 && c !== P.veh) );
     for (const c of cars) if (c.dead > 0 && c !== P.veh) c.dead -= dt;
     peds = peds.filter(p => (p.ko <= 0 || p.ko > 0.05) && Math.hypot(p.x - P.x, p.y - P.y) < 1400);
     const traffic = cars.filter(c => c.kind === 'traffic').length; if (traffic < 24) spawnTraffic();
@@ -460,7 +463,7 @@
       if (f.down) { f.ko -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= Math.pow(0.02, dt); f.vy *= Math.pow(0.02, dt); if (f.ko <= 0 && !f.mission) foes.splice(k, 1); continue; }
       if (f.fac === 'cop' && stars() === 0 && Math.hypot(f.x - P.x, f.y - P.y) > 600) { foes.splice(k, 1); continue; }
       const tgt = P, dd = Math.hypot(tgt.x - f.x, tgt.y - f.y), see = busted <= 0 && dd < (f.fac === 'cop' ? 400 : 340) && los(f, P);
-      if (see) f.aware = 4; else f.aware = (f.aware || 0) - dt;
+      if (f.fac === 'cop' && dd < 26 && busted <= 0 && stars() > 0) { bust(); } if (see) f.aware = 4; else f.aware = (f.aware || 0) - dt;
       let mx = 0, my = 0, sp = d.spd; const toP = Math.atan2(tgt.y - f.y, tgt.x - f.x);
       if (f.aware > 0 || f.fac === 'cop') { if (dd > 190 || !see) { const a = toP + Math.sin(f.anim * 0.2 + f.cd * 3) * 0.45; mx = Math.cos(a); my = Math.sin(a); if (f.fac === 'cop' && dd > 320) sp *= 1.2; } else if (dd < 95) { mx = -Math.cos(toP) * 0.6; my = -Math.sin(toP) * 0.6; } else { mx = Math.cos(f.anim * 0.1 + f.cd * 5) * 0.5; my = Math.sin(f.anim * 0.13 + f.cd * 3) * 0.5; } }
       else if (Math.hypot(f.x - f.home.x, f.y - f.home.y) > 50) { const a = Math.atan2(f.home.y - f.y, f.home.x - f.x); mx = Math.cos(a) * 0.5; my = Math.sin(a) * 0.5; }
@@ -469,107 +472,112 @@
     }
   }
 
+  // ------------------------------------------------------------------ the law: speed limits, traffic lights, patrol cars, tickets
+  const KMH = 0.42, FLY = 120;
+  const LAWV = { tickets: 0, fines: 0, clean: 0, paid: 0, limiter: true, cd: 0, over: 0, pull: null, stopT: 0, inNode: null, lim: 55 };
+  // E-W traffic (axis 0) and N-S traffic (axis 1) take turns: 0 green, 1 yellow, 2 red
+  const sigState = (i, j, ax) => { const t = (time + ((i * 5 + j * 3) % 7) * 2.3) % 18; if (ax === 0) return t < 8 ? 0 : t < 9.3 ? 1 : 2; return t >= 9.3 && t < 17 ? 0 : t >= 17 ? 1 : 2; };
+  function isSig(i, j) { if (i < 1 || j < 1 || i > NX - 1 || j > NY - 1) return false; let n = 0; for (let d = 0; d < 4; d++) { if (edgeFwy(i, j, d)) return false; if (edgeOpen(i, j, d)) n++; } return n >= 3; }
+  const URBAN = { bld: 1, plaza: 1, lot: 1, ware: 1, dock: 1, arena: 1 }, SUBURB = { house: 1, estate: 1, park: 1 };
+  function roadInfo(x, y) {
+    const ci = clamp(Math.floor(x / B), 0, NX - 1), cj = clamp(Math.floor(y / B), 0, NY - 1), ni = clamp(Math.round(x / B), 0, NX), nj = clamp(Math.round(y / B), 0, NY);
+    const fwy = Math.abs(y - nj * B) < Math.abs(x - ni * B) ? edgeFwy(ci, nj, 0) : edgeFwy(ni, cj, 1); const t = cells[ci][cj].type;
+    return { fwy, limit: fwy ? 100 : URBAN[t] ? 55 : SUBURB[t] ? 65 : 80 };
+  }
+  function toPatrol(c) { c.kind = 'traffic'; c.cops = 0; c.wps = []; c.pend = null; c.patrol = true; c.leave = 0; const n = nearNode(c.x, c.y); let d = -1; for (let k = 0; k < 4; k++) if (edgeOpen(n.i, n.j, k)) { d = k; if (Math.random() < 0.5) break; } if (d < 0) { c.vanish = true; return; } c.dir = d; c.ti = n.i + DV[d].x; c.tj = n.j + DV[d].y; }
+  function violate(kind, fine, sev) {
+    if (!P.veh || busted > 0 || trans || LAWV.pull || LAWV.cd > 0 || (stars() > 0 && sev < 2)) return; LAWV.cd = 3;
+    let w = null; for (const o of cars) if (o.m === 'cop' && !o.dead && o !== P.veh) { const d = Math.hypot(o.x - P.x, o.y - P.y); if (d < (sev > 1 ? 560 : 430) && los(o, P)) { w = o; break; } }
+    if (!w) { say('Careful: ' + kind + '. Nobody saw it this time.', '#ffe9a8'); return; }
+    if (M.run && MISSIONS[M.idx].clean) failMission('Traffic violation: ' + kind + '.');
+    if (w.kind !== 'cop') { w.kind = 'cop'; w.cops = 0; w.wps = []; w.pend = null; }
+    lostT = 0; blip(850, 0.2, 'sine', 0.04, 1); setTimeout(() => blip(650, 0.2, 'sine', 0.04, 1), 220);
+    if (sev >= 2) { heat = Math.max(heat, 38); LAWV.pull = null; banner = { t: 'WITNESSED!', sub: kind, life: 2.8, bad: true }; say('A patrol saw you: ' + kind + '. Stop and give yourself up, or run.', '#ff9a9a'); }
+    else { heat = Math.max(heat, 13); LAWV.pull = { kind, fine, left: 12 }; banner = { t: 'PULL OVER!', sub: kind + ' (fine $' + fine + ')', life: 2.8, bad: true }; say('Police: pull over and stop the car!', '#ff9a9a'); }
+  }
+  function ticket() {
+    const p = LAWV.pull || { kind: 'reckless driving', fine: 100 }, paid = Math.min(P.cash, p.fine); P.cash -= paid; LAWV.tickets++; LAWV.fines += p.fine; LAWV.clean = 0; LAWV.paid = 0;
+    heat = 0; lostT = 0; LAWV.pull = null; LAWV.stopT = 0; for (const c of cars) if (c.kind === 'cop' && !c.dead) toPatrol(c); foes = foes.filter(f => f.fac !== 'cop');
+    banner = { t: 'TICKET', sub: p.kind + '   -$' + paid, life: 3, bad: true }; say('The officer writes you a ticket: -$' + paid + '. Drive safe.', '#ffb'); blip(300, 0.3, 'triangle', 0.05, 0.7);
+  }
+  function callCar() {
+    if (!OWN || P.veh || INT || busted > 0 || trans) return; const d = Math.hypot(OWN.x - P.x, OWN.y - P.y);
+    if (d < 300) { say('Your car is right there.', '#ccd'); return; } if (P.cash < 20) { say('A valet needs $20.', '#ffb'); return; } P.cash -= 20;
+    const a = P.a + 1.2, r = pushOut(P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 70, 18); OWN.x = r.x; OWN.y = r.y; OWN.a = 0; OWN.v = 0; OWN.kind = 'parked'; if (!cars.includes(OWN)) cars.push(OWN); say('The valet brings your car around. -$20', '#7affd2');
+  }
+  function lawUpdate(dt) {
+    LAWV.cd -= dt; if (busted > 0 || trans) return; LAWV.clean += dt; const c = P.veh;
+    if (c) {
+      const ri = roadInfo(c.x, c.y); LAWV.lim = ri.limit; const kmh = Math.abs(c.v) * KMH;
+      if (kmh > ri.limit + 6) LAWV.over += dt; else LAWV.over = Math.max(0, LAWV.over - dt * 2);
+      if (LAWV.over > 1.3) { LAWV.over = 0; violate('speeding: ' + Math.round(kmh) + ' in a ' + ri.limit + ' zone', 60 + Math.round((kmh - ri.limit) * 3), 1); }
+      const n = nearNode(c.x, c.y), inside = isSig(n.i, n.j) && Math.abs(c.x - n.i * B) < R / 2 - 6 && Math.abs(c.y - n.j * B) < R / 2 - 6, key = n.i + ',' + n.j;
+      if (inside) { if (LAWV.inNode !== key) { LAWV.inNode = key; const ax = Math.abs(Math.cos(c.a)) > Math.abs(Math.sin(c.a)) ? 0 : 1; if (kmh > 8 && sigState(n.i, n.j, ax) === 2) violate('ran a red light', 150, 1); } } else LAWV.inNode = null;
+      if (Math.floor(LAWV.clean / 60) > LAWV.paid) { LAWV.paid = Math.floor(LAWV.clean / 60); P.cash += 20; say('Clean driving bonus: ' + LAWV.paid + ' min without a ticket. +$20', '#7aff9a'); }
+    } else { LAWV.over = 0; LAWV.inNode = null; }
+    if (stars() === 0) { LAWV.pull = null; LAWV.stopT = 0; return; }
+    if (!c) { if (LAWV.pull) { LAWV.pull = null; addHeat(25, true); say('You left the car during a stop!', '#ff9a9a'); } return; }
+    const kmh = Math.abs(c.v) * KMH; let cp = null, bd = 1e9; for (const o of cars) if (o.kind === 'cop' && !o.dead) { const d = Math.hypot(o.x - P.x, o.y - P.y); if (d < bd) { bd = d; cp = o; } }
+    if (LAWV.pull) { LAWV.pull.left -= dt; lostT = 0; if (LAWV.pull.left <= 0 && kmh >= 10) { LAWV.pull = null; addHeat(30, true); banner = { t: 'YOU RAN!', sub: 'The police are chasing you', life: 2.6, bad: true }; } }
+    if (cp && bd < 150 && kmh < 10) { LAWV.stopT += dt; if (LAWV.stopT > 1.4) { LAWV.stopT = 0; if (stars() < 2) ticket(); else bust(); } } else LAWV.stopT = Math.max(0, LAWV.stopT - dt);
+  }
+  function drawSignals(x0, y0, x1, y1) {
+    if (INT) return; const i0 = Math.max(1, Math.floor(x0 / B)), i1 = Math.min(NX - 1, Math.ceil(x1 / B)), j0 = Math.max(1, Math.floor(y0 / B)), j1 = Math.min(NY - 1, Math.ceil(y1 / B));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { if (!isSig(i, j)) continue; const nx = i * B, ny = j * B;
+      for (const [d, px, py] of [[0, -62, 54], [2, 62, -54], [1, -54, -62], [3, 54, 62]]) { if (!edgeOpen(i, j, (d + 2) % 4)) continue; const sg = sigState(i, j, d % 2), col = sg === 0 ? '#3aff6a' : sg === 1 ? '#ffd23f' : '#ff3a3a';
+        ctx.fillStyle = '#1a1a22'; ctx.fillRect(nx + px - 5, ny + py - 5, 10, 10); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(nx + px, ny + py, 4, 0, TAU); ctx.fill();
+        if (sg !== 0) { ctx.globalAlpha = 0.28; ctx.beginPath(); ctx.arc(nx + px, ny + py, 11, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } } }
+  }
+  function drawSpeedHud() {
+    const c = P.veh, kmh = c ? Math.round(Math.abs(c.v) * KMH) : 0, lim = LAWV.lim, over = c && kmh > lim + 5;
+    rrect(W - 248, H - 104, 238, 94, 12, 'rgba(12,8,24,.72)', '#ffffff30', 2);
+    label(kmh + '', W - 212, H - 62, 40, over ? '#ff5a5a' : '#fff', 'center'); label('km/h', W - 212, H - 44, 12, '#aab');
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(W - 60, H - 66, 25, 0, TAU); ctx.fill(); ctx.strokeStyle = '#e02a2a'; ctx.lineWidth = 6; ctx.stroke(); label('' + lim, W - 60, H - 59, 22, '#111'); 
+    const m = Math.floor(LAWV.clean / 60), sec = Math.floor(LAWV.clean % 60); label('Clean ' + m + ':' + (sec < 10 ? '0' : '') + sec + '   Tickets ' + LAWV.tickets, W - 238 + 119, H - 24, 12, '#7affd2');
+    label('Limiter ' + (LAWV.limiter ? 'ON' : 'OFF') + ' (L)', W - 238 + 119, H - 15, 10, LAWV.limiter ? '#9ad0ff' : '#ffb');
+    if (stars() > 0 && busted <= 0) { const blink = Math.floor(time * 4) % 2; rrect(W / 2 - 230, 80, 460, 32, 10, blink ? 'rgba(200,30,40,.85)' : 'rgba(40,60,200,.85)', '#fff', 2); label(LAWV.pull ? 'POLICE: PULL OVER AND STOP!  (' + Math.max(0, Math.ceil(LAWV.pull.left)) + 's)' : 'POLICE CHASE: stop the car to give up, or lose them', W / 2, 102, 15, '#fff'); }
+  }
+
   // ------------------------------------------------------------------ missions
   const MISSIONS = []; let M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0 };
+  const nextFor = reg => MISSIONS.findIndex((m, i) => m.reg === reg && !P.done[i]);
   function buildMissions() {
-    MISSIONS.length = 0; const ZK = k => WORLDS.bay.zones.find(q => q.key === k), nd = (i, j) => ({ x: i * B, y: j * B });
-    const tw = ZK('tower'), mall = ZK('mall'), dock = ZK('dock'), manor = ZK('manor'), jac = ZK('jacob'), rng = ZK('ranger'), bb = ZK('bellbank');
-    const HAUL = { deliver: true, text: 'Bring the haul to the Boss at Skyline Tower' };
-    const GOLD = { x: 25 * B - 40, y: 30 * B + 24, a: 0, model: 'sports', col: '#ffcc00' };
-    MISSIONS.push({ name: 'HOT PACKAGE', start: tw, reward: 500, steps: [
-      { say: 'BOSS: Welcome to Neon Bay, rookie. All you have is your fists, so listen close. The region is huge: downtown here, Lake Washington to the east, Puget Sound to the west, towns all around. Highways and bridges tie it together.' },
-      { say: 'BOSS: First job. A package sits in Harbor Row, south of downtown. A buyer in Bellview, across the lake, is waiting for it. Grab it, take the I-90 floating bridge, and be quick.' },
-      { goto: { x: 24 * B, y: 43 * B, r: 70 }, text: 'Pick up the package in Harbor Row (south of downtown)' },
-      { chat: 'MIA (phone): Package is hot. Head for I-90 east, over the floating bridge. Do not stop for anything.' },
-      { goto: { x: 41 * B, y: 36 * B, r: 80 }, text: 'Deliver it to Bellview before time runs out! (I-90 east, over the lake)', time: 150 } ] });
-    MISSIONS.push({ name: 'TAG TEAM', start: tw, reward: 600, steps: [
-      { say: 'BOSS: The Velvet Crew paints these walls. Time to show them who owns the town. Find walls with orange dashed boxes and HOLD E to spray.' },
-      { job: 'tag', n: 3, text: 'Spray 3 tags on walls (orange dashed boxes)' } ] });
-    MISSIONS.push({ name: 'LOW PROFILE', start: tw, reward: 500, haul: true, steps: [
-      { say: 'BOSS: The Velvet Crew moves its cash in an unmarked van every week out of the Harbor Row warehouses. Do not hit it yet. Follow it first.' },
-      { goto: { x: 24 * B, y: 43 * B, r: 260 }, text: 'Get to the warehouses in Harbor Row' },
-      { chat: 'DEX (phone): Van is rolling out of the lot. Stay about a block back. Too close and he bolts.' },
-      { tail: { x: 24 * B, y: 44 * B, secs: 40, model: 'van', col: '#c9a96a' }, text: 'Tail the Velvet Crew van (stay 100 m back)' },
-      { chat: 'DEX (phone): He made you! Do NOT let him get away!' },
-      { chase: { reuse: true, fast: 1.7, loot: 2400 }, text: 'Run the van off the road (ram it or shoot it)' },
-      { escape: 2, text: 'Witnesses! Lose the police (2 stars)' }, HAUL ] });
-    MISSIONS.push({ name: 'SMASH AND GRAB', start: tw, reward: 400, haul: true, steps: [
-      { say: 'BOSS: The jewelry case in the Neon Mall. Dex left you a gold sports car as a getaway. Smash the case, grab the stones and be back here.' },
-      { chat: 'MIA (phone): Gold car is parked just east of the tower. Keep it close, you will need it.' },
-      { car: GOLD, text: 'Get in the gold car (walk up and press E)' },
-      { job: 'jewel', n: 1, at: 'mall', text: 'Rob the jewelry case inside the Neon Mall (HOLD E)' },
-      { chat: 'DEX (phone): Cops are inbound. Get out of there, and DRIVE.' },
-      { escape: 2, text: 'Lose the police! (2 stars)' }, HAUL ] });
-    MISSIONS.push({ name: 'MALL BRAWL', start: tw, reward: 1600, steps: [
-      { say: 'BOSS: The Velvet Crew runs the Neon Mall. Time to clear it out. A gun from BANG & CO would help.' },
-      { goto: { x: mall.x, y: 32 * B - 14, r: 110 }, text: 'Go to the Neon Mall' },
-      { kill: { x: mall.x, y: 31.5 * B + 70, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'thug'] }, text: 'Knock out the Velvet Crew' },
-      { chat: 'MIA (phone): Reinforcements pulling up out front!' },
-      { kill: { x: mall.x, y: 31.5 * B + 70, list: ['brute', 'brute', 'thug', 'thug', 'thug'] }, text: 'Round two! More are coming' } ] });
-    MISSIONS.push({ name: 'BANK JOB', start: tw, reward: 800, haul: true, steps: [
-      { say: 'BOSS: The Neon Bank. A proper job, with a crew. Dex is your driver, Mia watches the cameras. Walk in, hold up the teller, and bring me the take.' },
-      { chat: 'DEX (phone): I stashed a van a block south of the bank. Get in, drive up to the door, and leave the engine running.' },
-      { car: { x: 25 * B - 40, y: 35 * B + 24, a: Math.PI / 2, model: 'van', col: '#6b7a99' }, text: 'Take the crew van (walk up and press E)' },
-      { job: 'rob', n: 1, at: 'bank', text: 'Hold up the teller inside the Neon Bank (HOLD E)' },
-      { chat: 'MIA (phone): Alarm tripped! You have seconds. RUN!' },
-      { escape: 3, text: 'Lose the police! (3 stars) Tip: a freeway is a long straight road to lose them on' }, HAUL ] });
-    MISSIONS.push({ name: 'HOUSE CALLS', start: tw, reward: 400, haul: true, steps: [
-      { say: 'BOSS: Maple Grove is full of suburban houses with nobody home. Take I-5 south, empty them, and bring me every dollar.' },
-      { goto: { x: 26 * B, y: 66 * B, r: 300 }, text: 'Drive to Maple Grove (far south, follow I-5)' },
-      { job: 'burgle', n: 3, text: 'Break into 3 houses (HOLD E at a pink door ring)' },
-      { chat: 'MIA (phone): Neighbors are calling it in. Come home before the cops get there.' }, HAUL ] });
-    MISSIONS.push({ name: 'HOT WHEELS', start: tw, reward: 1800, steps: [
-      { say: 'BOSS: Take this red car for a spin. Heads up, the cops are watching it.' },
-      { car: { x: 26 * B - 30, y: 36 * B + 24, a: Math.PI / 2, model: 'sports', col: '#e8402a' }, text: 'Get in the red car' },
-      { escape: 3, text: 'Lose the police! (3 stars)' } ] });
-    MISSIONS.push({ name: 'HILLCREST HEIST', start: tw, reward: 1000, haul: true, steps: [
-      { say: 'BOSS: The rich folks in Hillcrest Heights keep a vault in their manor, on the far shore of Lake Washington. Cross the SR-520 bridge, crack it, and bring it all back.' },
-      { goto: { x: manor.x, y: manor.y, r: 160 }, text: 'Drive to Hillcrest Manor (east, across the SR-520 bridge)' },
-      { job: 'vault', n: 1, at: 'manor', text: 'Crack the vault inside Hillcrest Manor' },
-      { chat: 'MIA (phone): Silent alarm! Heights PD is two minutes out.' },
-      { escape: 2, text: 'Lose the police! (2 stars)' }, HAUL ] });
-    MISSIONS.push({ name: 'CHOP SHOP', start: tw, reward: 1600, steps: [
-      { say: 'BOSS: Port Rusty is the big port city way down south. Rusty at the Chop Shop pays well for fast cars. Steal the red one parked on the road there, then drive it into the ring in front of the shop.' },
-      { goto: { x: 20 * B, y: 72 * B, r: 300 }, text: 'Drive to Port Rusty (far south, I-5 then keep going)' },
-      { car: { x: 21 * B - 40, y: 72 * B + 24, a: 0, model: 'sports', col: '#e8402a' }, text: 'Steal the red sports car' },
-      { job: 'chop', n: 1, text: 'Drive it into the Chop Shop ring' },
-      { say: 'BOSS: Good. One more. The blue one by the warehouses.' },
-      { car: { x: 18 * B - 30, y: 74 * B + 24, a: 0, model: 'sports', col: '#2a9df4' }, text: 'Steal the blue sports car' },
-      { job: 'chop', n: 1, text: 'Chop it too' } ] });
-    MISSIONS.push({ name: 'DOCK CLEANUP', start: tw, reward: 1500, steps: [
-      { say: 'BOSS: The Harbor Gang runs the docks in Port Rusty. Gear up first, then show them the door.' },
-      { goto: { x: dock.x, y: dock.y + 20, r: 80 }, text: 'Head to the docks' },
-      { kill: { x: dock.x, y: dock.y + 90, list: ['thug', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Knock out the Harbor Gang' } ] });
-    MISSIONS.push({ name: 'RUNAWAY RAT', start: tw, reward: 2200, steps: [
-      { say: 'BOSS: A kid called Weasel is about to sing to the cops about everything. He is somewhere around Port Rusty. Make sure he never gets to the station.' },
-      { goto: { x: 19 * B, y: 71 * B, r: 400 }, text: 'Go to Port Rusty' },
-      { chat: 'DEX (phone): Blue sports car near the docks. That is Weasel. He bolts when he sees you.' },
-      { chase: { x: 18 * B, y: 71 * B, model: 'sports', col: '#2a9df4', fast: 1.8 }, text: 'Hunt down Weasel (ram him or shoot his car)' },
-      { escape: 2, text: 'Too loud. Lose the police (2 stars)' } ] });
-    MISSIONS.push({ name: "JACOB'S MANSION", start: tw, reward: 600, haul: true, steps: [
-      { say: 'BOSS: A man called Jacob owns a mansion in Pinecrest Estates, far to the north-east, past Bothwell. Rich, careless, and in my way.' },
-      { say: 'BOSS: Take a car, I-5 north, then I-405 and the country roads. Rob Jacob, then run. And listen: everything you take is MINE until you bring it back here. Then you get your cut. Do not come back with the cops behind you.' },
-      { goto: { x: jac.x, y: jac.y + 40, r: 200 }, text: 'Drive to Pinecrest Estates (far north-east)' },
-      { job: 'jvault', n: 1, at: 'jacob', text: "Rob Jacob's mansion: crack the vault inside" },
-      { chat: 'DEX (phone): Sirens already? Whatever you took, hold on to it. The Boss pays on delivery.' },
-      { escape: 3, text: 'Run! Lose the police (3 stars)' }, HAUL ] });
-    MISSIONS.push({ name: 'BRIDGE RUN', start: tw, reward: 2000, haul: true, steps: [
-      { say: 'BOSS: Bellview Trust, on the Eastside. Lots of tech money, lots of cameras. Dex has no car for you this time. Steal whatever you can.' },
-      { goto: { x: bb.x, y: bb.y + 40, r: 120 }, text: 'Drive to Bellview Trust (east, across the lake)' },
-      { job: 'rob', n: 1, at: 'bellbank', text: 'Hold up the teller inside Bellview Trust (HOLD E)' },
-      { chat: 'MIA (phone): The Eastside cops are fast. Get back over a bridge, it is the only way home!' },
-      { escape: 3, text: 'Lose the police! (3 stars)' }, HAUL ] });
-    MISSIONS.push({ name: 'TIMBER!', start: tw, reward: 2400, steps: [
-      { say: 'BOSS: Poachers and loggers are working Redwood National Park, all the way west across the Narrows. They are cutting into my cut. Go and clear them out.' },
-      { goto: { x: rng.x, y: rng.y, r: 180 }, text: 'Drive to Redwood National Park (far south-west, over the Narrows bridge)' },
-      { kill: { x: rng.x, y: rng.y - 20, list: ['thug', 'thug', 'thug', 'thug', 'brute', 'brute'] }, text: 'Knock out the poachers' } ] });
-    MISSIONS.push({ name: 'BIG MACK', start: tw, reward: 6000, steps: [
-      { say: 'BOSS: Big Mack and his crew moved into Hillcrest Manor after your little visit. Finish him.' },
-      { goto: { x: manor.x, y: manor.y, r: 90 }, text: 'Go to Hillcrest Manor' },
-      { kill: { x: manor.x, y: manor.y - 10, list: ['boss', 'thug', 'thug', 'thug', 'thug', 'brute'] }, text: 'Defeat Big Mack and his crew' } ] });
+    MISSIONS.length = 0;
+    const ZK = (reg, k) => WORLDS[reg] && WORLDS[reg].zones.find(q => q.key === k), tw = reg => ZK(reg, 'tower');
+    // [region, name, from (key or null), to (key), reward, intro, brief]
+    const L = [
+      ['bay', 'FIRST DAY', null, 'bank', 150, 'Welcome to Neon Bay Cabs and Couriers. Your job is simple: drive carefully. Obey the limits, stop at red lights, and the patrol cars will leave you alone.', 'A courier envelope for the Neon Bank, just down the street.'],
+      ['bay', 'COFFEE RUN', 'st-down', 'mall', 180, 'A customer is waiting at Downtown Station. Take them to the Neon Mall. Smooth and legal.', 'Take a fare from Downtown Station to the Neon Mall.'],
+      ['bay', 'MEDICAL TRANSFER', 'hosp1', 'hosp2', 450, 'Lab samples go from Neon General to Bellview Medical across the lake. Take the SR-520 bridge. No speeding, the samples are delicate.', 'Lab samples to Bellview Medical, over the bridge.'],
+      ['bay', 'EASTSIDE DOCUMENTS', null, 'bellbank', 400, 'Contracts for Bellview Trust, east across Lake Washington.', 'Contracts to Bellview Trust on the Eastside.'],
+      ['bay', 'AIRPORT SHUTTLE', 'st-down', 'airport', 380, 'A traveler needs Sea-Tac Airport. South on I-5. Mind the freeway limit.', 'Drive a traveler to Sea-Tac Airport.'],
+      ['bay', 'HILLCREST DINNER', null, 'manor', 420, 'Catered dinner for Hillcrest Manor. Rich folks hate a late dinner and a dented car.', 'Catering to Hillcrest Manor.'],
+      ['bay', 'KIRKWOOD PACKAGE', null, 'police5', 480, 'A parcel for the Kirkwood police. Yes, drive extra carefully.', 'A parcel for Kirkwood PD.'],
+      ['bay', 'EVERDALE MAIL', null, 'st-ever', 560, 'Mail for Everdale, far north up I-5.', 'Mail to Everdale Station, far north.'],
+      ['bay', 'MAPLE GROVE', null, 'st-maple', 520, 'Furniture delivery in Maple Grove, a long way south.', 'A delivery to Maple Grove, far south.'],
+      ['bay', 'HARBOR CARGO', 'garage1', 'dock', 700, 'Port Rusty needs a part from the garage at the docks. The longest drive yet.', 'A part for the docks in Port Rusty.'],
+      ['bay', 'PINECREST DELIVERY', null, 'jacob', 700, 'A delivery for Mr. Jacob in Pinecrest Estates, far north-east on country roads.', 'A delivery to the mansion in Pinecrest Estates.'],
+      ['bay', 'RANGER SUPPLIES', null, 'ranger', 800, 'Supplies for the ranger station in Redwood National Park, way out west.', 'Supplies to the Redwood ranger station.'],
+      ['pdx', 'WELCOME TO PORTLAND', null, 'bank', 200, 'You made it to Portland! We run the same rules here: legal speeds, red lights respected. First stop is the bank.', 'An envelope to the Rose City Bank.'],
+      ['pdx', 'LLOYD CENTER', 'st-down', 'mall', 220, 'A shopper wants Lloyd Center. Cross the river, drive politely.', 'Take a shopper to Lloyd Center.'],
+      ['pdx', 'RIVER CROSSING', null, 'hosp2', 450, 'A package for the east-side hospital. Take a Willamette bridge.', 'A package to the east-side hospital.'],
+      ['pdx', 'GRESHAM EXPRESS', null, 'st-gresham', 520, 'Out to Gresham, east on I-84.', 'A delivery to Gresham.'],
+      ['pdx', 'FOREST PARK', null, 'ranger', 600, 'The ranger in Forest Park needs supplies. Up the hill and into the trees.', 'Supplies to the Forest Park ranger.'],
+      ['pdx', 'LAKE OSWEGO', null, 'manor', 640, 'Dinner for a family in Lake Oswego, south of the city.', 'Catering to Lake Oswego.'],
+      ['pdx', 'WILLAMETTE FALLS', null, 'st-milw', 700, 'A last run south to the end of the line.', 'A delivery down to Milwaukie.']
+    ];
+    for (const [reg, name, from, to, reward, intro, brief] of L) {
+      const T = tw(reg), A = from ? ZK(reg, from) : null, D = ZK(reg, to); if (!T || !D || (from && !A)) continue;
+      const leg = (p, q) => 38 + (Math.abs(p.x - q.x) + Math.abs(p.y - q.y)) / 100;
+      const steps = [{ say: 'DISPATCH: ' + intro }];
+      let t0 = leg(T, D);
+      if (A) { steps.push({ goto: { x: A.x, y: A.y + 20, r: 90, inCar: true }, text: 'Pick up your passenger at ' + A.name, time: Math.round(leg(T, A)) }); steps.push({ chat: 'Passenger aboard. Mind the limits!' }); t0 = leg(A, D); }
+      steps.push({ goto: { x: D.x, y: D.y + 20, r: 90, inCar: true }, text: 'Drive to ' + D.name + ' without a ticket', time: Math.round(t0) });
+      MISSIONS.push({ reg, name, start: T, reward, clean: true, brief, steps });
+    }
   }
   function startMission() {
-    const m = MISSIONS[M.idx]; M.run = true; M.mult = 1; M.step = -1; M.t = 0; M.jobs = 0; M.contact = false; M.spooked = false; M.far = 0; M.near = 0; P.haul = 0; say('MISSION: ' + m.name, '#ffd23f'); banner = { t: 'MISSION: ' + m.name, sub: '', life: 2.4 }; nextStep();
+    const m = MISSIONS[M.idx]; LAWV.cd = 0; M.run = true; M.mult = 1; M.step = -1; M.t = 0; M.jobs = 0; M.contact = false; M.spooked = false; M.far = 0; M.near = 0; P.haul = 0; say('MISSION: ' + m.name, '#ffd23f'); banner = { t: 'MISSION: ' + m.name, sub: '', life: 2.4 }; nextStep();
   }
   const stepD = () => null;
   function nextStep() { const m = MISSIONS[M.idx]; M.step++; M.t = 0; M.sayT = 0; M.spawned = false; M.jobs = 0; if (M.step >= m.steps.length) return passMission(); }
@@ -584,8 +592,9 @@
         if (c) { c.target = true; c.spdMul = s.tail ? 0.9 : 1; c.flash = 0; cars.push(c); M.car = c; } } }
   }
   function passMission() {
-    const m = MISSIONS[M.idx]; M.run = false; P.haul = 0; for (const c of cars) c.target = false; const rw = m.fixed ? m.reward : Math.round(m.reward * (M.mult || 1) * bossMul()); P.cash += rw; if (m.after) m.after(); banner = { t: 'MISSION PASSED', sub: m.name + '   +$' + rw, life: 3.4, good: true }; blip(520, 0.12, 'triangle', 0.06, 1.2); setTimeout(() => blip(780, 0.2, 'triangle', 0.06, 1.3), 140);
-    M.idx++; if (M.idx >= MISSIONS.length) { banner = { t: 'YOU RULE NEON BAY!', sub: 'All missions complete. Keep exploring: gear up, stay out of trouble (or not).', life: 6, good: true }; } save();
+    const m = MISSIONS[M.idx]; M.run = false; P.haul = 0; for (const c of cars) c.target = false; const rw = m.reward; P.cash += rw; P.done[M.idx] = 1; if (m.after) m.after();
+    banner = { t: 'JOB DONE', sub: m.name + '   +$' + rw, life: 3.4, good: true }; blip(520, 0.12, 'triangle', 0.06, 1.2); setTimeout(() => blip(780, 0.2, 'triangle', 0.06, 1.3), 140);
+    const k = nextFor(DIST.id); M.idx = k < 0 ? MISSIONS.length : k; if (k < 0) setTimeout(() => { banner = { t: 'ALL JOBS DONE IN ' + DIST.name.toUpperCase(), sub: 'Keep cruising, or fly to the other region from the airport.', life: 6, good: true }; }, 3500); save();
     foes = foes.filter(f => !f.mission); heat = Math.min(heat, 40);
   }
   function failMission(why) { if (!M.run) return; M.run = false; if (P.haul > 0) why = (why || '') + ' The haul is lost.'; P.haul = 0; foes = foes.filter(f => !f.mission); cars = cars.filter(c => !(c.target)); banner = { t: 'MISSION FAILED', sub: why || '', life: 3, bad: true }; blip(200, 0.4, 'sawtooth', 0.06, 0.5); }
@@ -615,7 +624,9 @@
     else if (s.job) { if (M.jobs >= s.n) { blip(700, 0.1, 'triangle', 0.05, 1.3); nextStep(); } }
   }
   function curObjective() {
-    if (!M.run) { if (M.idx >= MISSIONS.length) return null; const m = MISSIONS[M.idx]; if (INT) return INT.id === 'tower' ? { text: 'Talk to the Boss to start: ' + m.name, none: true } : null; if (false) return { text: 'Next job: ' + m.name + '  (report to the Boss in Downtown)', none: true }; const t = zoneBy('tower'); return { x: t.x, y: t.y, mission: true, text: 'Next job: ' + m.name + '  (see the Boss, Skyline Tower)' }; }
+    if (!M.run) { const k = nextFor(DIST.id);
+      if (k < 0) { const other = DIST.id === 'bay' ? 'pdx' : 'bay', ap = zoneBy('airport'); if (ap && nextFor(other) >= 0 && !INT) return { x: ap.x, y: ap.y, text: 'All local jobs done. Fly to ' + WORLDS[other].name + ' for more work (airport)' }; return null; }
+      const m = MISSIONS[k]; if (INT) return INT.id === 'tower' ? { text: 'Talk to Dispatch to start: ' + m.name, none: true } : null; const t = zoneBy('tower'); return { x: t.x, y: t.y, mission: true, text: 'Next job: ' + m.name + '  (see Dispatch)' }; }
     const m = MISSIONS[M.idx], s = m.steps[M.step]; if (!s || s.chat) return null; if (s.say) return { text: s.say, none: true, say: true };
     if (s.tail || s.chase) { const c = M.car, sd0 = stepD(m, s); if (sd0 && sd0 !== DIST.id) return { text: 'Go to ' + DISTS[sd0].name + ' (Metro station or highway ramp)', none: true }; if (!c) return { text: s.text, none: true }; const dd = Math.round(Math.hypot(c.x - P.x, c.y - P.y) / 10); return { x: c.x, y: c.y, enemy: !!s.chase, text: s.text + ' (' + dd + ' m' + (s.tail && M.contact ? ', ' + Math.max(0, Math.ceil(s.tail.secs - M.t)) + 's' : '') + ')', r: 30 }; }
     if (s.deliver) { if (INT) return { text: s.text, none: true }; if (false) return { text: 'Return to Downtown (Metro station or highway ramp) with the haul', none: true }; const t = zoneBy('tower'); return { x: t.x, y: t.y, text: s.text + ' ($' + P.haul + ')', r: 70 }; }
@@ -635,28 +646,25 @@
   function respawnPlayer() {
     if (INT) { if (INT.back) { P.x = INT.back.x; P.y = INT.back.y; } INT = null; }
     if (false) { useDistrict('downtown'); cars = []; peds = []; items = []; flow = null; M.spawned = false; }
-    const z = zoneBy(P.cause === 'BUSTED!' ? 'police' : 'hospital'); const fee = Math.min(P.cash, Math.max(20, Math.floor(P.cash * 0.1))); P.cash -= fee; P.x = z.x; P.y = z.y + 36; P.hp = 70; P.armor = 0; P.vx = P.vy = 0; heat = 0; lostT = 0; busted = 0; P.invul = 2;
-    foes = foes.filter(f => f.fac !== 'cop' && !f.mission); bullets = []; cars = cars.filter(c => c.kind !== 'cop'); if (M.run) failMission('You were taken out.'); say(z.name + ': you were let go.   -$' + fee, '#ffb');
+    const z = zoneBy(P.cause === 'BUSTED!' ? 'police' : 'hospital'); const fee = Math.min(P.cash, Math.max(100, Math.floor(P.cash * 0.1))); P.cash -= fee; P.x = z.x; P.y = z.y + 36; P.hp = 70; P.armor = 0; P.vx = P.vy = 0; heat = 0; lostT = 0; busted = 0; P.invul = 2;
+    foes = foes.filter(f => f.fac !== 'cop' && !f.mission); bullets = []; cars = cars.filter(c => c.kind !== 'cop'); if (M.run) failMission('You were taken out.'); say(z.name + ': you were released after paying the fine.   -$' + fee, '#ffb');
   }
-  function save() { try { localStorage.setItem('wantedSave', JSON.stringify({ cash: P.cash, idx: M.idx, wp: P.wp.map(w => ({ own: w.own, ammo: w.ammo })), bag: P.bag, bank: P.bank, outfit: P.outfit, armor: P.armor, dayT, kills: P.kills, flags: P.flags, ver: 2 })); } catch (e) { /* storage blocked */ } }
+  function save() { try { localStorage.setItem('driveCleanSave', JSON.stringify({ cash: P.cash, done: P.done, bank: P.bank, outfit: P.outfit, dayT, flags: P.flags, tickets: LAWV.tickets, fines: LAWV.fines, ver: 3 })); } catch (e) { /* storage blocked */ } }
   function loadSave() {
-    try { const d = JSON.parse(localStorage.getItem('wantedSave') || 'null'); if (!d) return false; P.cash = d.cash; P.flags = d.flags || {}; syncRevenge(); if (d.ver !== 2) { delete P.flags.rev; delete P.flags.revAt; } applyFlags(); M.idx = d.ver === 2 ? clamp(d.idx | 0, 0, MISSIONS.length) : 0;
-      let wp = (d.wp || []).map(w => ({ own: !!w.own, ammo: w.ammo | 0 })); if (wp.length === 4) wp.unshift({ own: true, ammo: 0 });   // older saves had no fists slot
-      while (wp.length < 5) wp.push({ own: false, ammo: 0 }); wp[0] = { own: true, ammo: 0 }; for (let k = 1; k < 5; k++) wp[k].ammo = Math.min(wp[k].ammo, WEAPONS[k].max); P.wp = wp;
-      if (Array.isArray(d.bag)) P.bag = d.bag.slice(0, 9).concat(new Array(Math.max(0, 9 - d.bag.length)).fill(null)); else { P.bag = new Array(9).fill(null); let n = 0; for (let k = 1; k < 5; k++) if (wp[k].own) P.bag[n++] = { t: 'gun', w: k }; }
-      for (let k = 1; k < 5; k++) if (P.wp[k].own && !P.bag.some(b => b && b.t === 'gun' && b.w === k)) P.wp[k].own = false;
-      P.armor = d.armor || 0; P.bank = d.bank || 0; P.outfit = (d.outfit | 0) % OUTFITS.length; dayT = d.dayT || 0.3; P.kills = d.kills || 0; P.w = 0; return true; } catch (e) { return false; }
+    try { const d = JSON.parse(localStorage.getItem('driveCleanSave') || 'null'); if (!d) return false; P.cash = d.cash; P.flags = d.flags || {}; applyFlags(); P.done = d.done || {}; P.bank = d.bank || 0; P.outfit = (d.outfit | 0) % OUTFITS.length; dayT = d.dayT || 0.3; LAWV.tickets = d.tickets | 0; LAWV.fines = d.fines | 0; return true; } catch (e) { return false; }
   }
 
   // ------------------------------------------------------------------ fast travel: the Link light rail
   const FARE = 25;
-  function startTravel(label, fn) { trans = { t: 0, dur: 1.5, label, fn, done: false }; }
+  function startTravel(label, fn, dur, plane) { trans = { t: 0, dur: dur || 1.5, label, fn, done: false, plane }; }
+  function doFly() { if (stars() > 0) { say('Not while the police are after you.', '#ffb'); return false; } if (!pay(FLY)) return false; const to = DIST.id === 'bay' ? 'pdx' : 'bay'; state = S.PLAY; talk = null; startTravel('Flying to ' + WORLDS[to].name + '...', () => { const z = WORLDS[to].zones.find(q => q.key === 'airport'); arrive(to, z.x, z.y + 38, Math.PI / 2, false); }, 4.4, true); }
   function arrive(id, x, y, a, keepCar) {
-    INT = null; useDistrict('bay'); if (x < 0) x += WORLD; const car = keepCar ? P.veh : null;
+    INT = null; if (id) { useDistrict(id); initStops(); } if (x < 0) x += WORLD; const car = keepCar ? P.veh : null;
     cars = car ? [car] : []; peds = []; foes = []; items = []; bullets = []; parts = []; floats = []; flow = null; flowT = 0; garageT = 0;
     P.x = x; P.y = y; P.vx = P.vy = 0; P.a = a; if (car) { car.x = x; car.y = y; car.a = a; } else P.veh = null;
-    cam.x = x; cam.y = y; lostT = Math.max(lostT, 5); { const cs = M.run && MISSIONS[M.idx].steps[M.step]; if (cs && (cs.car || cs.kill)) M.spawned = false; } rampCd = 4;
-    for (let k = 0; k < 30; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); banner = { t: areaAt(x, y).name.toUpperCase(), sub: '', life: 2.4 }; curAreaId = areaAt(x, y).id;
+    if (OWN && OWN !== car) { const r = pushOut(x + 64, y + 26, 18); OWN.x = r.x; OWN.y = r.y; OWN.a = 0; OWN.v = 0; OWN.kind = 'parked'; OWN.dead = 0; cars.push(OWN); } else if (OWN && !cars.includes(OWN)) cars.push(OWN);
+    cam.x = x; cam.y = y; lostT = Math.max(lostT, 5); { const cs = M.run && MISSIONS[M.idx].steps[M.step]; if (cs && (cs.car || cs.kill)) M.spawned = false; } rampCd = 4; heat = 0; LAWV.pull = null;
+    for (let k = 0; k < 30; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); banner = { t: areaAt(x, y).name.toUpperCase(), sub: '', life: 2.4 }; curAreaId = areaAt(x, y).id; areaPop = null; if (id && M.run && MISSIONS[M.idx].reg !== DIST.id) failMission('You left the region.');
   }
   function openTrain() { if (stars() > 0) { say('Cops are watching the platform. Lose them first.', '#ffb'); return; } state = S.TRAIN; shopMsg = ''; }
   function rideTo(k) {
@@ -668,7 +676,8 @@
     const here = (nearZone() || {}).stop; let n = 0; STOPS.forEach((z, k) => { if (k === here) return; button(STOPN[k] + '   $' + FARE, W / 2 - 330 + (n % 2) * 340, 140 + Math.floor(n / 2) * 50, 320, 42, () => rideTo(k), '#6fd0ff'); n++; });
     const y = 140 + Math.ceil(n / 2) * 50; label(shopMsg, W / 2, y + 14, 20, '#ffd23f'); button('CANCEL', W / 2 - 90, y + 30, 180, 48, () => { state = S.PLAY; }, '#ff8a5a');
   }
-  function drawTrans() { const k = trans.t / trans.dur, a = clamp((k < 0.5 ? k : 1 - k) * 2.6, 0, 1); ctx.fillStyle = 'rgba(8,6,20,' + a + ')'; ctx.fillRect(0, 0, W, H); if (a > 0.6) label(trans.label, W / 2, H / 2, 28, '#fff'); }
+  function drawTrans() { const k = trans.t / trans.dur, a = clamp((k < 0.5 ? k : 1 - k) * 2.6, 0, 1); ctx.fillStyle = 'rgba(8,6,20,' + a + ')'; ctx.fillRect(0, 0, W, H); if (trans.plane) { ctx.fillStyle = 'rgba(30,70,130,' + (a * 0.55) + ')'; ctx.fillRect(0, 0, W, H); const px = -90 + (W + 180) * k, py = H * 0.62 - 150 * Math.sin(k * Math.PI); ctx.save(); ctx.translate(px, py); ctx.rotate(-0.25 + 0.5 * k); ctx.fillStyle = '#f2f5fb'; ctx.beginPath(); ctx.ellipse(0, 0, 64, 11, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#c9d0e2'; for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(-34, sg * 46); ctx.lineTo(-18, sg * 46); ctx.lineTo(16, 0); ctx.fill(); ctx.beginPath(); ctx.moveTo(-52, 0); ctx.lineTo(-64, sg * 20); ctx.lineTo(-54, sg * 20); ctx.lineTo(-40, 0); ctx.fill(); } ctx.fillStyle = '#4a8ad0'; ctx.fillRect(30, -4, 22, 5); ctx.restore(); }
+    if (a > 0.6) label(trans.label, W / 2, H / 2, 28, '#fff'); }
 
   // ------------------------------------------------------------------ the Link light rail: a real station, a train that runs the line forever, and you get off at the right stop
   let STOPS = [], STOPN = [], STOPS_S = [], NS = 1; const DW = 10, RD = 14, SEG = DW + RD, TFARE = 15; let LOOP = SEG;
@@ -692,7 +701,7 @@
   const pm = p => Math.round(p * (fl().bob === 'fan' ? 0.85 : fl().bob === 'angry' ? 1.2 : 1));
   const decayMul = () => (fl().kimB ? 1.5 : 1) * (curAreaId === 'redwood' ? (fl().pat === 'friend' ? 2 : fl().pat === 'foe' ? 0.3 : 1) : 1);
   const cutPct = () => clamp(50 + 5 * (fl().boss || 0), 30, 70), cutAmt = () => Math.round(P.haul * cutPct() / 100);
-  const TALKSPOT = { shop: 'bob', heal: 'lee', sell: 'rusty', boss: 'boss', tips: 'kim', rtips: 'pat' };
+  const TALKSPOT = { shop: 'bob', heal: 'lee', sell: 'rusty', boss: 'boss', tips: 'kim', rtips: 'pat', fly: 'airline' };
   let talk = null;
   const icFor = id => { const d = IC[id], j = fl().jacob; if (id !== 'jvault') return d;
     if (j === 'spared') return Object.assign({}, d, { heat: 30, msg: 'Jacob keeps his eyes shut. The vault is open, quietly.' });
@@ -713,90 +722,35 @@
   const pay = n => { if (P.cash < n) { say('You need $' + n + '.', '#ffb'); return false; } P.cash -= n; return true; };
   const BYE = { t: 'Goodbye.', go: null };
   const DLG = {
-    jacob: { who: 'Jacob', start: () => fl().jacob ? 'again' : 'wake', n: {
-      wake: { t: '(Jacob sits bolt upright in bed.) Who... what?! Who are you? What are you doing in my house?!', c: [
-        { t: 'Sorry, wrong house.', go: 'spared', fx: () => { fl().jacob = 'spared'; } },
-        { t: 'The Boss sent me.', go: 'boss' },
-        { t: 'Hand over your money. Now.', go: 'threat', fx: () => { fl().jacob = 'threat'; P.cash += 500; addHeat(36, true); say('+$500, but Jacob hit the panic button!', '#ffd23f'); } }] },
-      spared: { t: 'Wrong house?! ...Fine. Close the door on your way out. I am going back to sleep and I did not see a thing.', c: [BYE] },
-      threat: { t: 'Take it! Take it all, just do not hurt me! (He hands you $500 and slaps the panic button. Sirens start somewhere.)', c: [BYE] },
-      boss: { t: 'The Boss?! That snake... What does he want this time?', c: [
-        { t: 'Pay me and I walk away. ($2000)', go: 'deal', fx: () => { fl().jacob = 'deal'; P.cash += 2000; say('+$2000 from Jacob', '#7aff9a'); } },
-        { t: 'Tell me about him. What is he hiding?', go: 'info', fx: () => { fl().jacob = 'info'; fl().safeCode = 1; applyFlags(); say('You learned the code to the Boss\'s safe.', '#ffd23f'); } },
-        { t: 'No deal. Open the vault.', go: 'enemy', fx: () => { fl().jacob = 'enemy'; addHeat(36, true); } }] },
-      deal: { t: 'Two thousand in cash, and you never saw me. Deal. I will even switch off the vault alarm myself.', c: [BYE] },
-      info: { t: 'Ha! You are not his dog, are you? Listen: he keeps a safe in his tower, behind the sofa. The code is 4-1-9-9. The old fool never changed it. Take his money, not mine.', c: [BYE] },
-      enemy: { t: '(He slams a silent alarm under the bed.) You will regret this, thug! The police are already on their way, and that vault is bolted tight now.', c: [BYE] },
-      again: { t: () => ({ spared: 'You again? Take what you want. I am not looking.', deal: 'We have a deal. Take the vault and go.', info: 'Did the code work? Do not tell the Boss where you heard it.', enemy: 'Get out of my house!', threat: 'Please... I already gave you everything!' })[fl().jacob], c: [BYE] } } },
-    boss: { who: 'The Boss', start: () => (M.run && MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].deliver) ? 'deliver' : M.run ? 'busy' : M.idx >= MISSIONS.length ? 'done' : (fl().jacob === 'deal' && !fl().bd && M.idx > 0) ? 'debrief' : 'offer', n: {
-      deliver: { t: () => 'Let me see the bag. $' + P.haul + ' in dirty cash. Hand it over and I will take care of your share.', c: [
-        { t: () => 'Hand it over. (' + cutPct() + '% = $' + cutAmt() + ')', fx: () => { const c = cutAmt(); P.cash += c; P.haul = 0; say('The Boss pays your cut: +$' + c, '#7aff9a'); nextStep(); }, go: null },
-        { t: 'Skim some off the top. (risky)', fx: () => { const c = cutAmt(), h = P.haul; P.haul = 0; if (Math.random() < 0.5) { const x = Math.round(h * 0.2); P.cash += c + x; say('He did not notice. Cut +$' + c + ' and +$' + x + ' skimmed.', '#7aff9a'); } else { P.cash += Math.round(c / 2); fl().boss = (fl().boss || 0) - 2; say('He caught you skimming. Half cut only, and he will remember it.', '#ff9a9a'); } nextStep(); }, go: null },
-        { t: 'Keep it all and walk. (betray him)', fx: () => { P.cash += P.haul; P.haul = 0; fl().boss = (fl().boss || 0) - 4; say('You kept the money. The Boss will not forget this.', '#ff9a9a'); failMission('You robbed the Boss.'); }, go: null },
-        { t: 'Not yet.', go: null }] },
-      busy: { t: () => pick(['Why are you still here? Finish the job.', 'The clock is ticking, rookie.']), c: [BYE] },
-      done: { t: 'You run this town now. Enjoy it.', c: [{ t: 'Smooth things over ($400).', req: () => (fl().boss || 0) < 0, fx: () => { if (!pay(400)) return false; fl().boss++; say('The Boss trusts you a little more.', '#ffd23f'); return false; } }, BYE] },
-      debrief: { t: 'Jacob has been quiet since your visit. Too quiet. Tell me, rookie. Did he pay you off?', c: [
-        { t: 'No, he put up a fight.', fx: () => { fl().bd = 1; }, go: () => { if (Math.random() < 0.5) { fl().boss = (fl().boss || 0) - 3; P.cash = Math.max(0, P.cash - 500); return 'caught'; } return 'lied'; } },
-        { t: 'Yes. Here is half. ($1000)', req: () => P.cash >= 1000, fx: () => { P.cash -= 1000; fl().boss = (fl().boss || 0) + 2; fl().bd = 1; }, go: 'honest' },
-        { t: 'Yes, and I am keeping it.', fx: () => { fl().boss = (fl().boss || 0) - 2; fl().bd = 1; }, go: 'keep' }] },
-      caught: { t: 'Liar. I have eyes in that house. That will cost you $500, and I will remember it.', go: 'offer', c: [{ t: 'Understood.', go: 'offer' }] },
-      lied: { t: 'Hm. I believe you. For now. Let us talk work.', c: [{ t: 'Sure.', go: 'offer' }] },
-      honest: { t: 'An honest thief. Rare. Your next payouts will be sweeter.', c: [{ t: 'Good.', go: 'offer' }] },
-      keep: { t: 'Greedy... but at least you did not lie. You will earn less from me for a while.', c: [{ t: 'Fair.', go: 'offer' }] },
-      offer: { t: () => { const m = MISSIONS[M.idx], b = fl().boss || 0, mood = fl().rev === 1 && m.rev ? 'We have a problem, rookie. ' : b >= 2 ? 'My best man! ' : b <= -2 ? 'You are on thin ice. ' : '';
-          return mood + (m.rev ? 'Somebody emptied my safe. Face the music.' : 'Next job: ' + m.name + '. Pays $' + (m.fixed ? m.reward : Math.round(m.reward * bossMul())) + '.' + (MISSIONS[M.idx].haul ? ' Plus your cut of the haul. Bring the money back to me.' : '') + ' Interested?'); }, c: [
-        { t: 'I am in.', fx: () => { startMission(); }, go: null },
-        { t: 'I want a bigger cut.', req: () => !MISSIONS[M.idx].fixed, go: 'haggle' },
-        { t: 'Smooth things over ($400).', req: () => (fl().boss || 0) < 0, fx: () => { if (!pay(400)) return false; fl().boss++; return false; } },
-        { t: 'Not now.', go: null }] },
-      haggle: { t: 'A bigger cut? Hm. You had better be worth it. What do you want?', c: [
-        { t: '30% more, or I walk.', fx: () => { startMission(); if ((fl().boss || 0) >= 0) { M.mult = 1.3; fl().boss = (fl().boss || 0) - 1; say('The Boss grumbles: payout +30%.', '#ffd23f'); } else { M.mult = 0.8; say('He sneers. You are in no position to ask: payout -20%.', '#ff9a9a'); } }, go: null },
-        { t: 'Fine, standard pay.', fx: () => { startMission(); }, go: null },
-        { t: 'Never mind.', go: 'offer' }] } } },
-    rusty: { who: 'Rusty', start: () => 'hi', n: {
-      hi: { t: () => ({ friend: 'Partner! Good to see you. Loot goes for top dollar here.', rival: 'You. Still alive? Prices are what they are.' })[fl().rusty] || 'Welcome to Rusty\'s. I buy stolen goods, no questions asked. $' + lootPrice() + ' a piece.', c: [
-        { t: () => 'Sell my loot ($' + lootPrice() + ' each).', fx: () => { doSell(); return false; } },
-        { t: 'Let us be partners. ($300)', req: () => !fl().rusty, fx: () => { if (!pay(300)) return false; fl().rusty = 'friend'; }, go: 'friend' },
-        { t: 'Your prices are robbery. I will go to the Harbor Gang.', req: () => !fl().rusty, fx: () => { fl().rusty = 'rival'; }, go: 'rival' },
-        BYE] },
-      friend: { t: 'Partners! I will pay $135 a piece from now on. And I hear things, friend.', c: [{ t: 'Good doing business.', go: 'hi' }] },
-      rival: { t: 'Then go. And do not expect $110 from me anymore: $85 a piece, take it or leave it.', c: [{ t: 'Whatever.', go: 'hi' }] } } },
+    boss: { who: 'Dispatcher Jo', start: () => M.run ? 'busy' : nextFor(DIST.id) < 0 ? 'done' : 'offer', n: {
+      offer: { t: () => { const m = MISSIONS[nextFor(DIST.id)]; return 'Next job: ' + m.name + '. ' + m.brief + ' Pays $' + m.reward + '. Any ticket ends the job, and the clock is running once you accept.'; }, c: [
+        { t: 'Take the job.', fx: () => { M.idx = nextFor(DIST.id); startMission(); }, go: null },
+        { t: 'Any driving tips?', go: 'tips' }, { t: 'Not now.', go: null }] },
+      tips: { t: 'Limits: 55 in town, 65 in the suburbs, 80 on country roads, 100 on freeways. Stop for red lights. A patrol car only writes you up if it sees you, and running from one is far worse than a fine. Press L for the speed limiter and C to call your car.', c: [{ t: 'Got it.', go: 'offer' }] },
+      busy: { t: () => 'You have a job running: ' + MISSIONS[M.idx].name + '. Finish it cleanly.', c: [{ t: 'Cancel the job.', fx: () => { failMission('You cancelled the job.'); }, go: null }, { t: 'Back to it.', go: null }] },
+      done: { t: () => 'That is every job we have in ' + DIST.name + '. ' + (DIST.id === 'bay' ? 'Fly out of Sea-Tac for more work in Portland.' : 'Fly back to Sea-Tac from PDX for more work in the Bay.'), c: [BYE] } } },
     kim: { who: 'Officer Kim', start: () => 'hi', n: {
-      hi: { t: () => fl().kimB ? 'Quiet day. Everything is under control, as far as I can see.' : 'Neon Bay PD. Keep your nose clean, citizen.', c: [
-        { t: 'Any advice?', fx: () => { say(pick(['Officer Kim: Cops only chase what they can see.', 'Officer Kim: Garage paint jobs wash away your wanted level.', 'Officer Kim: The safehouse is a great place to hide when it gets hot.', 'Officer Kim: Try the shooting range. Free ammo and easy cash.']), '#9ad0ff'); return false; } },
-        { t: 'Slip him an envelope. ($300)', req: () => !fl().kimB, fx: () => { if (!pay(300)) return false; fl().kimB = 1; }, go: 'bribed' },
-        { t: 'I know things about the Boss.', req: () => !fl().kimS, fx: () => { fl().kimS = 1; P.cash += 200; fl().boss = (fl().boss || 0) - 1; say('+$200 for the tip', '#7aff9a'); }, go: 'snitch' },
-        BYE] },
-      bribed: { t: '(He pockets the envelope.) I did not see a thing. Your heat will fade 50% faster, as long as I am on shift.', c: [{ t: 'Pleasure.', go: 'hi' }] },
-      snitch: { t: 'Interesting. Here is $200. We will keep this between us... but he will find out someone talked.', c: [{ t: 'Fine.', go: 'hi' }] } } },
+      hi: { t: 'Neon Bay PD. Keep it legal out there, citizen. Patrol cars only chase what they can see.', c: [
+        { t: 'Any advice?', fx: () => { say(pick(['Officer Kim: If you get pulled over, stop the car and wait. A ticket beats a chase.', 'Officer Kim: Red lights are red for everyone. Yes, even on empty roads.', 'Officer Kim: Garage paint jobs also fix your dents.', 'Officer Kim: The speed limiter (L) keeps you honest.']), '#9ad0ff'); return false; } },
+        { t: 'Check my record.', fx: () => { say('Officer Kim: ' + LAWV.tickets + ' ticket' + (LAWV.tickets === 1 ? '' : 's') + ', $' + LAWV.fines + ' in fines.', '#9ad0ff'); return false; } }, BYE] } } },
     lee: { who: 'Dr. Lee', start: () => 'hi', n: {
       hi: { t: () => fl().lee ? 'You look strong as an ox. How can I help?' : 'Neon General. What seems to be the trouble?', c: [
         { t: 'Patch me up. ($50)', fx: () => { doHeal(); return false; } },
-        { t: 'Vitamin shot. (+25 max HP forever, $200)', req: () => !fl().lee, fx: () => { if (!pay(200)) return false; fl().lee = 1; applyFlags(); P.hp = P.max; say('Max HP is now ' + P.max + '!', '#7affd2'); }, go: 'vit' },
-        { t: 'Heard any gossip?', go: 'gossip' }, BYE] },
-      vit: { t: '(A needle. A lollipop.) Do not tell the medical board. You will feel stronger already.', c: [{ t: 'Thanks, Doc.', go: 'hi' }] },
-      gossip: { t: 'Half my patients are bank guards. Also, the ranger up in the park does not like anyone with a wanted level. Befriend her and she will cover for you.', c: [{ t: 'Good to know.', go: 'hi' }] } } },
+        { t: 'Vitamin shot. (+25 max HP forever, $200)', req: () => !fl().lee, fx: () => { if (!pay(200)) return false; fl().lee = 1; applyFlags(); P.hp = P.max; say('Max HP is now ' + P.max + '!', '#7affd2'); }, go: 'vit' }, BYE] },
+      vit: { t: '(A needle. A lollipop.) You will feel stronger already.', c: [{ t: 'Thanks, Doc.', go: 'hi' }] } } },
     bob: { who: 'Bang Bob', start: () => 'hi', n: {
-      hi: { t: () => ({ fan: 'My favorite customer! Prices are 15% off, friend.', angry: 'Back to insult my guns? Prices are up 20%, pal.' })[fl().bob] || 'Bang & Co! Finest guns in Neon Bay. What can I get you?', c: [
-        { t: 'Show me your guns.', fx: () => { state = S.SHOP; shopMsg = ''; } },
-        { t: 'Let me buy you a drink. ($100)', req: () => !fl().bob, fx: () => { if (!pay(100)) return false; fl().bob = 'fan'; }, go: 'fan' },
-        { t: 'Your guns are junk.', req: () => !fl().bob, fx: () => { fl().bob = 'angry'; }, go: 'angry' }, BYE] },
-      fan: { t: 'Now THAT is service. From now on, 15% off for you!', c: [{ t: 'Cheers.', go: 'hi' }] },
-      angry: { t: 'Junk?! Get out of my sight. Nobody insults Bang Bob. Your prices just went up 20%.', c: [{ t: 'Whatever.', go: 'hi' }] } } },
+      hi: { t: 'Bang Auto Parts! Tune-ups, bodywork and paint. What does your car need?', c: [
+        { t: 'Full tune-up and repair. ($40)', fx: () => { if (!OWN) return false; if (OWN.hp >= OWN.max) { say('Bob: She is in perfect shape already.', '#ffd'); return false; } if (!pay(40)) return false; OWN.hp = OWN.max; OWN.dead = 0; say('Bob: Good as new!', '#7affd2'); return false; } },
+        { t: 'New paint job. ($25)', fx: () => { if (!OWN || !pay(25)) return false; OWN.col = pick(['#e8402a', '#2a9df4', '#ffcc00', '#7affb0', '#b48aff', '#ff7ab8', '#f4f6fa', '#3a3f4a']); say('Bob: Looking sharp.', '#ffd23f'); return false; } }, BYE] } } },
+    rusty: { who: 'Rusty', start: () => 'hi', n: { hi: { t: "Rusty's Antiques & Pawn. Everything here is honestly acquired, mostly. Take a look around!", c: [BYE] } } },
     pat: { who: 'Ranger Pat', start: () => 'hi', n: {
-      hi: { t: () => ({ friend: 'A friend of the forest! Welcome back.', foe: 'I am watching you. One wrong move and I radio the police.' })[fl().pat] || 'Welcome to Redwood National Park. Stay on the trails and the bears will leave you alone.', c: [
-        { t: 'Tell me about the park.', fx: () => { say(pick(['Ranger Pat: Fine park, quiet, almost no cops out here.', 'Ranger Pat: The lake is lovely. Please do not drive into it.']), '#9be09b'); return false; } },
-        { t: 'I will protect these woods.', req: () => !fl().pat, fx: () => { fl().pat = 'friend'; }, go: 'friend' },
-        { t: 'I am here to hunt bears.', req: () => !fl().pat, fx: () => { fl().pat = 'foe'; }, go: 'foe' }, BYE] },
-      friend: { t: 'Wonderful! In that case, I will look the other way. Your heat cools twice as fast in the park.', c: [{ t: 'Thanks.', go: 'hi' }] },
-      foe: { t: '...You had better not. I will call it in. Your heat lingers longer in the park now.', c: [{ t: 'Relax.', go: 'hi' }] } } },
-    prisoner: { who: 'Prisoner', start: () => fl().pris ? 'free' : 'hi', n: {
-      hi: { t: 'Psst. Hey. I got caught with a bag of jewels. The cops never found my stash. Post my bail and I will tell you where it is.', c: [
-        { t: 'Post his bail. ($300)', fx: () => { if (!pay(300)) return false; fl().pris = 1; for (let k = 0; k < 3; k++) addStack('loot'); say('You got 3 loot from the stash!', '#ffd23f'); }, go: 'thanks' },
-        { t: 'Not my problem.', go: null }] },
-      thanks: { t: 'You are a lifesaver! The stash was under a bench in the park. Take it all. (3 loot added to your backpack.)', c: [BYE] },
-      free: { t: '(He winks through the bars.) Thanks again, friend.', c: [BYE] } } } };
+      hi: { t: 'Welcome to the park. Keep to the roads and watch for deer.', c: [
+        { t: 'Tell me about the park.', fx: () => { say(pick(['Ranger Pat: Fine park, quiet. The mountain road is a lovely drive.', 'Ranger Pat: The lake is lovely. Please do not drive into it.']), '#9be09b'); return false; } }, BYE] } } },
+    jacob: { who: 'Jacob', start: () => 'hi', n: { hi: { t: 'Welcome to my home! I collect old maps. Do mind the vase.', c: [BYE] } } },
+    prisoner: { who: 'Prisoner', start: () => 'hi', n: { hi: { t: 'Do not ask about the parking tickets. I have been in here since Tuesday.', c: [BYE] } } },
+    airline: { who: 'Gate Agent', start: () => 'hi', n: { hi: { t: () => (DIST.id === 'bay' ? 'Welcome to Sea-Tac. The next flight is to Portland International, about an hour. ' : 'Welcome to Portland International. The next flight is to Sea-Tac and the Greater Neon Bay. ') + 'Leave your car, it will meet you at the other end.', c: [
+      { t: () => 'Fly to ' + (DIST.id === 'bay' ? 'Portland' : 'Greater Neon Bay') + '. ($' + FLY + ')', fx: () => doFly(), go: null }, BYE] } } }
+  };
   const talkNode = () => DLG[talk.id].n[talk.key], talkVal = v => typeof v === 'function' ? v() : v;
   const talkChoices = () => talkNode().c.filter(c => !c.req || c.req());
   const talkNpc = () => INT ? INT.npcs.find(n => n.proxy && Math.hypot(n.x - P.x, n.y - P.y) < 80) : null;
@@ -835,7 +789,7 @@
   let showMap = false, mapMode = 'world', hold = null, crimeCd = {}, chopT = 0; const ck = id => id + '@' + ((INT && INT.zk) || ''); const LOOT = 110;
   function onJob(type, n) { if (!M.run) return; const st = MISSIONS[M.idx].steps[M.step]; if (st && st.job === type && (!st.at || (INT && INT.zk === st.at))) M.jobs += (n || 1); }
   function holdTarget() {
-    if (P.veh || busted > 0 || trans) return null;
+    return null;
     if (INT) { for (const sp of INT.def.spots) if (sp.hold && clock >= (crimeCd[ck(sp.id)] || 0) && Math.hypot(sp.x - P.x, sp.y - P.y) < sp.r) return { kind: 'int', id: sp.id, need: sp.hold * (sp.id === 'jvault' && fl().jacob === 'enemy' ? 1.5 : 1), label: sp.label, ref: sp }; return null; }
     let best = null, bd = 44; for (const j of jobs) { if (clock < j.until) continue; const d = Math.hypot(j.x - P.x, j.y - P.y); if (d < bd) { bd = d; best = j; } }
     if (!best) return null; const jd = JOBDEF[best.type]; return { kind: 'job', id: best.type, need: jd.need * (best.rich ? 1.4 : 1), label: jd.label + (best.type === 'burgle' ? (best.rich ? ' (mansion)' : ' (house)') : ''), ref: best };
@@ -861,7 +815,7 @@
       if (id === 'bsafe') { const f = fl(); f.safeDone = 1; f.rev = 1; f.revAt = M.run ? M.idx + 1 : M.idx; syncRevenge(); applyFlags(); }
     }
   }
-  function chopCheck(dt) {
+  function chopCheck(dt) { return;
     const z = zoneBy('chop'); if (!z || !P.veh) { chopT = 0; return; } const c = P.veh;
     if (Math.hypot(c.x - z.x, c.y - z.y) < z.r && Math.abs(c.v) < 90) { chopT += dt; if (chopT > 0.9) { chopT = 0; const pay = { sedan: 140, hatch: 110, van: 190, taxi: 160, sports: 420 }[c.m]; if (!pay) { say('The chop shop will not touch a police car.', '#ffb'); chopT = -3; return; } const v = Math.round(pay * (0.5 + 0.5 * c.hp / c.max) / 10) * 10; exitCar(true); cars = cars.filter(q => q !== c); if (M.car === c) M.car = null; P.cash += v; floater(P.x, P.y - 20, '+$' + v, '#7aff9a'); say('Chop shop: the ' + c.m + ' sold for $' + v + '.', '#7aff9a'); blip(700, 0.2, 'triangle', 0.05, 1.4); onJob('chop'); } } else chopT = 0;
   }
@@ -890,7 +844,7 @@
   }
   // ------------------------------------------------------------------ the region map (press M): the whole Greater Neon Bay on one screen
   function drawWorldMap() {
-    ctx.fillStyle = '#0a0816'; ctx.fillRect(0, 0, W, H); label('GREATER NEON BAY', W / 2, 36, 26, '#ffd23f');
+    ctx.fillStyle = '#0a0816'; ctx.fillRect(0, 0, W, H); label(DIST.name.toUpperCase(), W / 2, 36, 26, '#ffd23f');
     const s = 6.9, ox = Math.round((W - NX * s) / 2), oy = 54, mx = i => ox + i * s, my = j => oy + j * s;
     for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { ctx.fillStyle = TCOL[cells[i][j].type] || '#777'; ctx.fillRect(mx(i), my(j), s + 0.6, s + 0.6); }
     // freeways and bridges
@@ -899,7 +853,7 @@
     for (const z of STOPS) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#b07aff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(ox + z.x / B * s, oy + z.y / B * s, 2.6, 0, TAU); ctx.fill(); ctx.stroke(); }
     const tz = zoneBy('tower'); ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.save(); ctx.translate(ox + tz.x / B * s, oy + tz.y / B * s); starPath(0, 0, 5); ctx.fill(); ctx.stroke(); ctx.restore();
     for (const l of DIST.bay.labels) { ctx.font = 'bold 9px ' + FONT; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3; ctx.strokeText(l.name, mx(l.i + 0.5), my(l.j + 0.5) + 3); ctx.fillStyle = '#fff'; ctx.fillText(l.name, mx(l.i + 0.5), my(l.j + 0.5) + 3); }
-    for (const [t, i, j, c] of [['PUGET SOUND', 10.5, 20, '#bfe3ff'], ['LAKE WASH.', 32.5, 22, '#bfe3ff'], ['CASCADES', 55, 14, '#fff'], ['REDWOOD NP', 3, 50, '#d8ffd0']]) { ctx.font = 'italic bold 9px ' + FONT; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; ctx.strokeText(t, mx(i), my(j)); ctx.fillStyle = c; ctx.fillText(t, mx(i), my(j)); }
+    for (const [t, i, j, c] of (DIST.bay.mapLabels || [])) { ctx.font = 'italic bold 9px ' + FONT; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; ctx.strokeText(t, mx(i), my(j)); ctx.fillStyle = c; ctx.fillText(t, mx(i), my(j)); }
     ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 1.5; ctx.strokeRect(ox - 1, oy - 1, NX * s + 2, NY * s + 2);
     const yp = { x: ox + P.x / B * s, y: oy + P.y / B * s }, o = curObjective();
     if (o && !o.none && !o.enemy && o.x !== undefined) { const q = { x: ox + o.x / B * s, y: oy + o.y / B * s }; ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q.x, q.y, 5 + Math.sin(time * 6) * 1.2, 0, TAU); ctx.fill(); ctx.stroke(); }
@@ -914,9 +868,9 @@
 
   // ------------------------------------------------------------------ buildings you can walk into (the world pauses while you are inside)
   const OUTFITS = ['#ff7a2a', '#3ac9c9', '#b07be8', '#6fcf7c', '#ff5a8a', '#f2c14e', '#ffffff', '#2f2f3a'];
-  const ENTER = { police: 1, hospital: 1, gun: 1, safe: 1, bank: 1, mall: 1, fence: 1, manor: 1, station: 1, tower: 1, jacob: 1, ranger: 1 };
+  const ENTER = { airport: 1, police: 1, hospital: 1, gun: 1, safe: 1, bank: 1, mall: 1, fence: 1, manor: 1, station: 1, tower: 1, jacob: 1, ranger: 1 };
   const INTERIORS = {
-    gun: { name: 'BANG & CO', w: 640, h: 440, floor: ['#8a6a4a', '#7e5f42'], wall: '#3a2a20', door: { x: 320, y: 420 },
+    gun: { name: 'Bang Auto Parts', w: 640, h: 440, floor: ['#8a6a4a', '#7e5f42'], wall: '#3a2a20', door: { x: 320, y: 420 },
       solids: [{ x: 190, y: 100, w: 260, h: 36, kind: 'counter' }, { x: 30, y: 12, w: 580, h: 24, kind: 'rack' }, { x: 80, y: 250, w: 100, h: 46, kind: 'case' }, { x: 460, y: 250, w: 100, h: 46, kind: 'case' }, { x: 270, y: 310, w: 100, h: 46, kind: 'case' }, { x: 12, y: 110, w: 24, h: 200, kind: 'shelf' }, { x: 604, y: 110, w: 24, h: 200, kind: 'shelf' }],
       npcs: [{ x: 320, y: 70, shirt: '#d9863a', hat: '#222', name: 'Bang Bob' }], spots: [{ x: 320, y: 170, r: 46, id: 'shop', label: 'Talk to Bang Bob' }] },
     hospital: { name: 'NEON GENERAL HOSPITAL', w: 640, h: 460, floor: ['#e6eef2', '#d8e4ea'], wall: '#7a9aa8', door: { x: 320, y: 440 },
@@ -938,9 +892,9 @@
     ranger: { name: 'RANGER STATION', w: 520, h: 360, floor: ['#a98a5a', '#9c7e50'], wall: '#3a2a18', door: { x: 260, y: 340 },
       solids: [{ x: 150, y: 70, w: 220, h: 34, kind: 'counter' }, { x: 24, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 472, y: 30, w: 24, h: 150, kind: 'shelf' }, { x: 90, y: 230, w: 90, h: 30, kind: 'bench' }, { x: 340, y: 230, w: 90, h: 30, kind: 'bench' }],
       npcs: [{ x: 260, y: 46, shirt: '#3a7a3a', hat: '#6a4a22', name: 'Ranger Pat' }], spots: [{ x: 260, y: 150, r: 46, id: 'rtips', label: 'Talk to Ranger Pat' }] },
-    tower: { name: 'SKYLINE TOWER: THE BOSS', w: 720, h: 480, floor: ['#3a3f58', '#343950'], wall: '#14182a', door: { x: 360, y: 460 },
+    tower: { name: 'SKYLINE DISPATCH CENTER', w: 720, h: 480, floor: ['#3a3f58', '#343950'], wall: '#14182a', door: { x: 360, y: 460 },
       solids: [{ x: 250, y: 110, w: 220, h: 46, kind: 'desk' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 660, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 60, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 510, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 310, y: 290, w: 100, h: 70, kind: 'table' }],
-      npcs: [{ x: 360, y: 82, shirt: '#1a1a1a', hair: '#bbbbbb', hat: '#111', name: 'The Boss' }], spots: [{ x: 360, y: 200, r: 50, id: 'boss', label: 'Talk to the Boss' }] },
+      npcs: [{ x: 360, y: 82, shirt: '#1a1a1a', hair: '#bbbbbb', hat: '#111', name: 'Dispatcher Jo' }], spots: [{ x: 360, y: 200, r: 50, id: 'boss', label: 'Talk to Dispatch' }] },
     jacob: { name: "JACOB'S MANSION", w: 800, h: 560, floor: ['#e2d3b8', '#d6c7aa'], wall: '#5a4a30', door: { x: 400, y: 540 },
       solids: [{ x: 330, y: 14, w: 140, h: 44, kind: 'vault' }, { x: 60, y: 14, w: 90, h: 14, kind: 'poster' }, { x: 620, y: 40, w: 120, h: 60, kind: 'bed', col: '#8a2a2a' }, { x: 140, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 510, y: 250, w: 150, h: 50, kind: 'sofa' }, { x: 350, y: 260, w: 100, h: 70, kind: 'table' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 24, y: 490, w: 36, h: 36, kind: 'plant' }, { x: 740, y: 490, w: 36, h: 36, kind: 'plant' }],
       npcs: [{ x: 680, y: 130, shirt: '#7a4a2a', hair: '#5a3a1e', name: 'Jacob', talk: 'jacob', proxy: 1 }], spots: [{ x: 400, y: 110, r: 46, id: 'jvault', hold: 6, label: "Crack Jacob's vault" }, { x: 105, y: 70, r: 40, id: 'jpainting', hold: 3, label: 'Steal the painting' }] },
@@ -958,11 +912,16 @@
       npcs: [{ x: 140, y: 70, shirt: '#ffffff', hair: '#8a2b2b', name: 'Stylist' }, { x: 430, y: 70, shirt: '#2a2a3a', hair: '#222', name: 'Arcade' }, { x: 715, y: 70, shirt: '#ffd23f', hat: '#e84a2a', name: 'Cook' }, { x: 220, y: 280, shirt: '#3ac9c9', hair: '#222', wander: 1 }, { x: 640, y: 400, shirt: '#b07be8', hair: '#5a3a1e', wander: 1 }, { x: 520, y: 450, shirt: '#6fcf7c', hair: '#c9a14a', wander: 1 }],
       spots: [{ x: 145, y: 140, r: 46, id: 'fashion', label: 'Fashion: new outfit ($30)' }, { x: 430, y: 140, r: 46, id: 'claw', label: 'Claw machine ($5)' }, { x: 715, y: 140, r: 46, id: 'burger', label: 'Burger ($12, heals 30)' }, { x: 265, y: 396, r: 40, id: 'jewel', hold: 4, label: 'Smash the jewelry case' }] }
   };
+  INTERIORS.airport = { name: 'AIRPORT TERMINAL', w: 760, h: 500, floor: ['#cfd6e4', '#c4ccdc'], wall: '#33405e', door: { x: 380, y: 480 },
+    solids: [{ x: 250, y: 100, w: 260, h: 36, kind: 'counter' }, { x: 60, y: 260, w: 110, h: 30, kind: 'bench' }, { x: 590, y: 260, w: 110, h: 30, kind: 'bench' }, { x: 330, y: 320, w: 100, h: 30, kind: 'bench' }, { x: 24, y: 24, w: 36, h: 36, kind: 'plant' }, { x: 700, y: 24, w: 36, h: 36, kind: 'plant' }],
+    npcs: [{ x: 380, y: 72, shirt: '#2a4a7a', hair: '#222', hat: '#1f3f8a', badge: true, name: 'Gate Agent' }, { x: 200, y: 380, shirt: '#3ac9c9', hair: '#222', wander: 1 }, { x: 560, y: 390, shirt: '#ffd23f', hair: '#5a3a1e', wander: 1 }], spots: [{ x: 380, y: 175, r: 52, id: 'fly', label: 'Talk to the gate agent' }] };
+  for (const k in INTERIORS) { const d = INTERIORS[k]; d.spots = d.spots.filter(q => !q.hold && q.id !== 'range'); for (const n of d.npcs) if (n.talk === 'prisoner') n.talk = 'prisoner'; }
+  INTERIORS.police.name = 'NEON BAY POLICE HQ';
   function enterBuilding(z) {
     if (P.veh) { say('Get out of the car first.', '#ffb'); return; }
     if (stars() > 0 && z.id !== 'safe') { say('Too hot! Lose the police first.', '#ffb'); return; }
     const key = z.id === 'station' ? 'metro' : z.id, def = INTERIORS[key]; INT = { id: key, zk: z.key, stop: z.stop === undefined ? 0 : z.stop, scroll: 0, def, solids: def.solids.map(s => Object.assign({}, s)), npcs: def.npcs.map(n => Object.assign({ a: 1.5, anim: rnd(0, 6), home: { x: n.x, y: n.y }, tx: n.x, ty: n.y, wt: 0 }, n)), back: { x: P.x, y: P.y }, rangeT: 0, targets: [], score: 0, tSpawn: 0, t: 0 };
-    P.x = def.door.x; P.y = def.door.y - 50; P.a = -Math.PI / 2; P.vx = P.vy = 0; bullets = []; parts = []; floats = []; cam.x = def.w / 2; cam.y = def.h / 2; cam.z = 1.4; banner = { t: def.name, sub: '', life: 1.8 }; blip(420, 0.12, 'triangle', 0.05, 1.4);
+    P.x = def.door.x; P.y = def.door.y - 50; P.a = -Math.PI / 2; P.vx = P.vy = 0; bullets = []; parts = []; floats = []; cam.x = def.w / 2; cam.y = def.h / 2; cam.z = 1.4; banner = { t: (z.name && key !== 'metro' && key !== 'safe' ? z.name : def.name).toUpperCase(), sub: '', life: 1.8 }; blip(420, 0.12, 'triangle', 0.05, 1.4);
   }
   function exitInterior() { if (!INT) return; P.x = INT.back.x; P.y = INT.back.y; P.vx = P.vy = 0; INT = null; bullets = []; parts = []; floats = []; cam.x = P.x; cam.y = P.y; blip(360, 0.12, 'triangle', 0.05, 0.8); }
   const intSpot = () => { if (!INT) return null; for (const s of INT.def.spots) if (Math.hypot(s.x - P.x, s.y - P.y) < s.r) return s; const d = INT.def.door; if (Math.hypot(d.x - P.x, d.y - 8 - P.y) < 44) return { id: 'leave', label: 'Leave', x: d.x, y: d.y - 8, r: 44 }; return null; };
@@ -1247,20 +1206,21 @@ if (!HWY) {
     const rg = ctx.createLinearGradient(s.x, s.y, s.x + s.w * 0.4, s.y + s.h); rg.addColorStop(0, shade(col, 1.12)); rg.addColorStop(1, shade(col, 0.93)); ctx.fillStyle = rg; ctx.beginPath(); ctx.roundRect(s.x, s.y, s.w, s.h, 5); ctx.fill(); ctx.strokeStyle = shade(col, 0.66); ctx.lineWidth = 2; ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(s.x + 4, s.y + 4, s.w - 8, s.h - 8, 3); ctx.stroke();
     if (s.sign) {
       const cx = s.x + s.w / 2, cy = s.y + s.h / 2; ctx.save(); ctx.translate(cx, cy);
-      if (s.sign === 'hospital') { ctx.fillStyle = '#ff4a5a'; ctx.fillRect(-9, -30, 18, 60); ctx.fillRect(-30, -9, 60, 18); label('NEON GENERAL', 0, 52, 15, '#556', 'center'); }
+      if (s.sign === 'hospital') { ctx.fillStyle = '#ff4a5a'; ctx.fillRect(-9, -30, 18, 60); ctx.fillRect(-30, -9, 60, 18); label((s.nm || 'HOSPITAL').toUpperCase(), 0, 52, 15, '#556', 'center'); }
       else if (s.sign === 'police') { starPath(0, -8, 32); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.strokeStyle = '#223'; ctx.lineWidth = 3; ctx.stroke(); label('POLICE HQ', 0, 54, 18, '#f0f4ff'); }
-      else if (s.sign === 'gun') { label('BANG & CO', 0, -6, 24, '#fff4d9'); label('GUN SHOP', 0, 22, 17, '#ffe0b0'); ctx.fillStyle = '#333'; ctx.fillRect(-26, 36, 40, 9); ctx.fillRect(-26, 36, 12, 22); }
+      else if (s.sign === 'gun') { label((s.nm || 'Auto Parts').replace(/ (PDX|Eastside|Everdale|Port)$/, ''), 0, -6, 20, '#fff4d9'); label('REPAIR & PAINT', 0, 22, 17, '#ffe0b0'); ctx.fillStyle = '#333'; ctx.fillRect(-26, 36, 40, 9); ctx.fillRect(-26, 36, 12, 22); }
       else if (s.sign === 'safe') { ctx.fillStyle = '#e8d8ff'; ctx.beginPath(); ctx.moveTo(-32, 8); ctx.lineTo(0, -26); ctx.lineTo(32, 8); ctx.closePath(); ctx.fill(); ctx.fillRect(-22, 8, 44, 26); ctx.fillStyle = '#8a5fb5'; ctx.fillRect(-6, 18, 12, 16); label('SAFEHOUSE', 0, 56, 17, '#f4eaff'); }
-      else if (s.sign === 'garage') { label('FRESH COAT', 0, -4, 22, '#eafff6'); label('GARAGE  $150', 0, 22, 15, '#c8ffe8'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
-      else if (s.sign === 'mall') { label('NEON MALL', 0, 6, 24, '#fff'); }
+      else if (s.sign === 'garage') { label('FRESH COAT', 0, -4, 22, '#eafff6'); label('REPAIR & PAINT  $60', 0, 22, 15, '#c8ffe8'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
+      else if (s.sign === 'mall') { label((s.nm || 'MALL').toUpperCase(), 0, 6, 24, '#fff'); }
+      else if (s.sign === 'airport') { label('AIRPORT', 0, -10, 26, '#10203a'); ctx.fillStyle = '#10203a'; ctx.beginPath(); ctx.ellipse(0, 18, 30, 5, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(-4, 18); ctx.lineTo(-14, 4); ctx.lineTo(-8, 4); ctx.lineTo(6, 18); ctx.fill(); ctx.beginPath(); ctx.moveTo(-4, 18); ctx.lineTo(-14, 32); ctx.lineTo(-8, 32); ctx.lineTo(6, 18); ctx.fill(); }
       else if (s.sign === 'station') { label('LINK', 0, -4, 26, '#e8fbff'); ctx.fillStyle = '#e8fbff'; ctx.fillRect(-30, 8, 60, 20); ctx.fillStyle = '#2a6a88'; ctx.fillRect(-26, 11, 12, 8); ctx.fillRect(-8, 11, 12, 8); ctx.fillRect(10, 11, 12, 8); ctx.fillStyle = '#333'; ctx.fillRect(-30, 28, 60, 4); label('TRAINS', 0, 50, 14, '#cfeefa'); }
-      else if (s.sign === 'fence') { label("RUSTY'S", 0, -8, 24, '#fff0cf'); label('PAWN  (cash for loot)', 0, 16, 13, '#ffe0a0'); ctx.fillStyle = '#ffd23f'; for (let a = -2; a <= 2; a++) { ctx.beginPath(); ctx.arc(a * 22, 40, 7, 0, TAU); ctx.fill(); } }
-      else if (s.sign === 'chop') { label('CHOP SHOP', 0, -6, 24, '#fff0e0'); label('stolen cars = cash', 0, 18, 14, '#ffd0b0'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
-      else if (s.sign === 'manor') { label('HILLCREST', 0, -8, 24, '#6a5a3a'); label('MANOR', 0, 16, 20, '#6a5a3a'); ctx.fillStyle = '#d8b84a'; ctx.beginPath(); ctx.moveTo(-26, 42); ctx.lineTo(0, 28); ctx.lineTo(26, 42); ctx.closePath(); ctx.fill(); }
-      else if (s.sign === 'tower') { label('SKYLINE', 0, -8, 26, '#cfe0ff'); label('TOWER', 0, 20, 22, '#cfe0ff'); ctx.fillStyle = '#ffd23f'; for (let a = -3; a <= 3; a++) ctx.fillRect(a * 24 - 5, 36, 10, 12); }
+      else if (s.sign === 'fence') { label("RUSTY'S", 0, -8, 24, '#fff0cf'); label('ANTIQUES & PAWN', 0, 16, 13, '#ffe0a0'); ctx.fillStyle = '#ffd23f'; for (let a = -2; a <= 2; a++) { ctx.beginPath(); ctx.arc(a * 22, 40, 7, 0, TAU); ctx.fill(); } }
+      else if (s.sign === 'chop') { label('TOW YARD', 0, -6, 24, '#fff0e0'); label('wrecks and towing', 0, 18, 14, '#ffd0b0'); ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26, 36, 52, 9); }
+      else if (s.sign === 'manor') { { const w = (s.nm || 'Manor').split(' '), l2 = w.pop().toUpperCase(); label(w.join(' ').toUpperCase(), 0, -8, 22, '#6a5a3a'); label(l2, 0, 16, 20, '#6a5a3a'); } ctx.fillStyle = '#d8b84a'; ctx.beginPath(); ctx.moveTo(-26, 42); ctx.lineTo(0, 28); ctx.lineTo(26, 42); ctx.closePath(); ctx.fill(); }
+      else if (s.sign === 'tower') { { const w = (s.nm || 'Dispatch Tower').split(' '), l2 = w.pop().toUpperCase(), l1 = w.join(' ').toUpperCase(); label(l1, 0, -8, l1.length > 9 ? 17 : 26, '#cfe0ff'); label(l2, 0, 20, 22, '#cfe0ff'); } ctx.fillStyle = '#ffd23f'; for (let a = -3; a <= 3; a++) ctx.fillRect(a * 24 - 5, 36, 10, 12); }
       else if (s.sign === 'jacob') { label("JACOB'S", 0, -8, 24, '#6a4a20'); label('MANSION', 0, 18, 20, '#6a4a20'); ctx.fillStyle = '#d8b84a'; ctx.beginPath(); ctx.moveTo(-26, 44); ctx.lineTo(0, 30); ctx.lineTo(26, 44); ctx.closePath(); ctx.fill(); }
       else if (s.sign === 'ranger') { label('RANGER', 0, -8, 24, '#e8ffe0'); label('STATION', 0, 18, 18, '#e8ffe0'); ctx.fillStyle = '#3a9a4a'; ctx.beginPath(); ctx.moveTo(0, 28); ctx.lineTo(-14, 52); ctx.lineTo(14, 52); ctx.closePath(); ctx.fill(); }
-      else if (s.sign === 'bank') { label('NEON BANK', 0, 2, 24, '#5a4a20'); ctx.fillStyle = '#c8bfa0'; for (let a = -3; a <= 3; a++) ctx.fillRect(a * 36 - 5, 12, 10, 14); }
+      else if (s.sign === 'bank') { label((s.nm || 'BANK').toUpperCase(), 0, 2, (s.nm || '').length > 14 ? 18 : 24, '#5a4a20'); ctx.fillStyle = '#c8bfa0'; for (let a = -3; a <= 3; a++) ctx.fillRect(a * 36 - 5, 12, 10, 14); }
       ctx.restore();
     } else { ctx.fillStyle = shade(col, 0.8); const r = s.sd; if (s.w > 60 && s.h > 50) { ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.roundRect(s.x + s.w - 42 - r * 10, s.y + s.h - 34, 26, 16, 3); ctx.fill(); ctx.globalAlpha = 1; if (s.lv === 3 && s.sd > 0.6) { ctx.fillStyle = '#dde'; ctx.beginPath(); ctx.arc(s.x + s.w / 2, s.y + s.h / 2, Math.min(s.w, s.h) * 0.2, 0, TAU); ctx.fill(); ctx.strokeStyle = '#aab'; ctx.lineWidth = 2; ctx.stroke(); label('H', s.x + s.w / 2, s.y + s.h / 2 + 6, 16, '#889'); } } }
   }
@@ -1325,6 +1285,7 @@ if (!HWY) {
   }
   function drawEntities(x0, y0, x1, y1) {
     const vis = e => e.x > x0 - 80 && e.x < x1 + 80 && e.y > y0 - 80 && e.y < y1 + 80;
+    drawSignals(x0, y0, x1, y1);
     for (const it of items) if (vis(it)) { const bob = Math.sin(time * 4 + it.x) * 2; ctx.save(); ctx.translate(it.x, it.y + bob);
       if (it.t === 'cash') { ctx.fillStyle = '#2f9a4a'; ctx.fillRect(-9, -5, 18, 10); ctx.fillStyle = '#7aff9a'; ctx.fillRect(-7, -3, 14, 6); label('$', 0, 4, 10, '#145a28'); }
       else if (it.t === 'health') { rrect(-9, -9, 18, 18, 4, '#fff', '#c33', 2); ctx.fillStyle = '#e84a5a'; ctx.fillRect(-2.5, -6, 5, 12); ctx.fillRect(-6, -2.5, 12, 5); }
@@ -1389,9 +1350,7 @@ if (!HWY) {
     // wanted stars
     const st = stars(), blink = lostT > 1.5 && Math.floor(time * 4) % 2; for (let k = 0; k < 5; k++) { starPath(30 + k * 28, 108, 12); if (k < st) { ctx.fillStyle = blink ? '#ffffff' : '#ffd23f'; ctx.fill(); ctx.strokeStyle = '#6a4a00'; ctx.lineWidth = 2; ctx.stroke(); } else { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill(); ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 2; ctx.stroke(); } }
     if (st > 0 && lostT > 5) { label('Cooling off...', 20, 134, 12, '#cfe', 'left'); }
-    // weapon
-    const w = WEAPONS[P.w], ws = P.wp[P.w]; rrect(W - 238, H - 76, 228, 66, 12, 'rgba(12,8,24,.7)', '#ffffff30', 2); ctx.save(); ctx.translate(W - 205, H - 43); if (P.w === 0) { ctx.fillStyle = '#e8c39a'; ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); ctx.fill(); ctx.stroke(); } else { ctx.scale(1.6, 1.6); drawWeaponShape(P.w - 1); } ctx.restore(); label(w.n, W - 150, H - 48, 17, '#fff', 'left'); label(P.w === 0 ? 'punch (no ammo)' : ws.ammo + ' rounds', W - 150, H - 26, 14, ws.ammo <= 0 && P.w ? '#ff7a7a' : '#ffd23f', 'left');
-    drawBag();
+    drawSpeedHud();
     if (areaPop) { areaPop.life -= 1 / 60; if (areaPop.life <= 0) areaPop = null; else { const a = clamp(areaPop.life * 1.5, 0, 1); ctx.globalAlpha = a; shadowText(areaPop.t, W / 2, H - 150 - (INT ? 0 : 0), 22, '#ffe9a8'); ctx.globalAlpha = 1; } }
     // objective
     const o = curObjective(); if (o && !o.say) { const m = MISSIONS[M.idx]; rrect(W / 2 - 215, 10, 430, o.none ? 56 : 62, 12, 'rgba(12,8,24,.72)', M.run ? '#ffd23f' : '#ffffff40', 2); label(M.run ? (m.name + (MISSIONS[M.idx].steps[M.step] && MISSIONS[M.idx].steps[M.step].time ? '   ' + Math.max(0, Math.ceil(MISSIONS[M.idx].steps[M.step].time - M.t)) + 's' : '')) : 'FREE ROAM', W / 2, 30, 14, '#ffd23f'); label(o.text || '', W / 2, 52, 15, '#fff'); if (!o.none) { const dx = o.x - P.x, dy = o.y - P.y; label(fmtDist(Math.hypot(dx, dy)), W / 2, 70, 11, '#aab'); } }
@@ -1403,7 +1362,7 @@ if (!HWY) {
       const tot = rows.reduce((a, r) => a + r.ls.length * 18 + 8, 0) + 8, bot = H - 130 - (o && o.say ? 110 : 0); ctx.globalAlpha = clamp(msgs[0].life * 1.5, 0, 1); rrect(20, bot - tot, MW + 28, tot, 12, 'rgba(12,8,24,.62)'); let yy = bot - tot + 8; ctx.textAlign = 'left';
       for (const r of rows) { ctx.globalAlpha = clamp(r.m.life * 1.5, 0, 1); ctx.fillStyle = r.m.c; for (const l of r.ls) { ctx.fillText(l, 34, yy + 13); yy += 18; } yy += 8; } ctx.globalAlpha = 1; }
     const hint = promptText(); if (hint && busted <= 0) { rrect(W / 2 - 150, H - 108, 300, 34, 10, 'rgba(12,8,24,.8)', '#ffd23f', 2); label(hint, W / 2, H - 85, 15, '#fff'); }
-    if (P.veh) { const c = P.veh; label(Math.round(Math.abs(c.v) * 0.42) + ' km/h', 20, H - 46, 22, '#fff', 'left'); rrect(20, H - 36, 120, 9, 4, '#222'); rrect(20, H - 36, 120 * clamp(c.hp / c.max, 0, 1), 9, 4, c.hp < c.max * 0.35 ? '#ff4a4a' : '#7aff9a'); }
+    if (P.veh) { const c = P.veh; label('CAR', 20, H - 42, 12, '#aab', 'left'); rrect(20, H - 36, 120, 9, 4, '#222'); rrect(20, H - 36, 120 * clamp(c.hp / c.max, 0, 1), 9, 4, c.hp < c.max * 0.35 ? '#ff4a4a' : '#7aff9a'); }
     if (!INT) drawMini();
     if (banner) { const t = banner.life, a = clamp(Math.min(t, banner.start ? 1 : 1), 0, 1); ctx.globalAlpha = Math.min(1, t * 1.5); shadowText(banner.t, W / 2, H * 0.3, banner.good ? 40 : 32, banner.good ? '#ffd23f' : banner.bad ? '#ff5a5a' : '#fff'); if (banner.sub) shadowText(banner.sub, W / 2, H * 0.3 + 30, 17, '#fff'); ctx.globalAlpha = 1; }
     if (busted > 0) { ctx.fillStyle = 'rgba(0,0,0,' + clamp((3.2 - busted) * 0.4, 0, 0.55) + ')'; ctx.fillRect(0, 0, W, H); if (busted < 2.9) shadowText(P.cause, W / 2, H / 2, 72, P.cause === 'BUSTED!' ? '#6ab0ff' : '#ff7a5a'); }
@@ -1429,7 +1388,7 @@ if (!HWY) {
     if (P.veh) { const z2 = nearZone(); return z2 && z2.id === 'chop' ? 'Chop shop: slow down inside the ring' : ''; }
     const jt = holdTarget(); if (jt) return 'HOLD ' + K + ': ' + jt.label;
     const z = nearZone(); if (z) { if (ENTER[z.id]) return K + ': Enter ' + z.name; if (z.id === 'station') return K + ': Link light rail station'; if (z.id === 'ramp') return 'Highway: drive a car in here'; if (z.id === 'garage') return 'Drive a car in here!'; if (z.id === 'chop') return 'Drive a stolen car in here for cash'; }
-    const c = nearestCar(58); if (c && !c.dead) return (touch.on ? 'USE' : 'E') + ': Get in car'; return '';
+    if (OWN && Math.hypot(OWN.x - P.x, OWN.y - P.y) < 62) return (touch.on ? 'USE' : 'E') + ': Get in your car'; return OWN && !INT ? 'C: call your car ($20 if far)' : '';
   }
   function drawTouch() {
     if (!touch.on || state !== S.PLAY) return;
@@ -1442,18 +1401,18 @@ if (!HWY) {
   // ------------------------------------------------------------------ menus
   function drawMenu() {
     drawScene(); ctx.fillStyle = 'rgba(8,6,20,.72)'; ctx.fillRect(0, 0, W, H);
-    const g = ctx.createLinearGradient(0, 90, 0, 200); g.addColorStop(0, '#ffe14a'); g.addColorStop(1, '#ff4a2a'); ctx.font = 'bold 120px ' + FONT; ctx.textAlign = 'center'; ctx.lineWidth = 12; ctx.strokeStyle = '#1a0a24'; ctx.lineJoin = 'round'; ctx.strokeText('WANTED', W / 2, 190); ctx.fillStyle = g; ctx.fillText('WANTED', W / 2, 190);
+    const g = ctx.createLinearGradient(0, 90, 0, 200); g.addColorStop(0, '#ffe14a'); g.addColorStop(1, '#ff4a2a'); ctx.font = 'bold 96px ' + FONT; ctx.textAlign = 'center'; ctx.lineWidth = 12; ctx.strokeStyle = '#1a0a24'; ctx.lineJoin = 'round'; ctx.strokeText('DRIVE CLEAN', W / 2, 190); ctx.fillStyle = g; ctx.fillText('DRIVE CLEAN', W / 2, 190);
     for (let k = 0; k < 5; k++) { starPath(W / 2 - 100 + k * 50, 236, 15 + Math.sin(time * 3 + k) * 1.5); ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.strokeStyle = '#1a0a24'; ctx.lineWidth = 3; ctx.stroke(); }
-    label('Make your name in Neon Bay', W / 2, 282, 20, '#e8e0ff');
-    const has = (() => { try { return !!localStorage.getItem('wantedSave'); } catch (e) { return false; } })();
+    label('Obey the law. Do not get caught.', W / 2, 282, 20, '#e8e0ff');
+    const has = (() => { try { return !!localStorage.getItem('driveCleanSave'); } catch (e) { return false; } })();
     button(has ? 'CONTINUE' : 'PLAY', W / 2 - 130, 310, 260, 58, () => startGame(!has ? true : false), '#ffcc33');
     if (has) button('NEW GAME', W / 2 - 130, 380, 260, 48, () => startGame(true), '#ff8a5a');
     rrect(W / 2 - 250, has ? 448 : 394, 500, 118, 12, 'rgba(12,8,24,.7)', '#ffffff30', 2);
-    const ly = has ? 472 : 418; label('WASD move/drive  ·  Mouse aim + click to shoot  ·  E use / enter car', W / 2, ly, 14, '#ddd'); label('1-9 backpack slots  ·  0 fists  ·  Q switch  ·  Shift sprint  ·  Space handbrake  ·  P pause', W / 2, ly + 22, 14, '#ddd'); label('Run missions, earn cash, buy guns, stay out of jail.', W / 2, ly + 48, 14, '#ffd23f'); label('Cartoon action: no blood, knocked-out characters see stars.', W / 2, ly + 70, 13, '#aab');
+    const ly = has ? 472 : 418; label('WASD move/drive  ·  E use / enter car or building  ·  L speed limiter', W / 2, ly, 14, '#ddd'); label('C call your car  ·  M map  ·  Space handbrake  ·  Shift sprint  ·  P pause', W / 2, ly + 22, 14, '#ddd'); label('Deliver passengers and parcels without a ticket. Fly to Portland!', W / 2, ly + 48, 14, '#ffd23f'); label('Patrol cars write tickets only for what they see.', W / 2, ly + 70, 13, '#aab');
     rrect(24, H - 60, 118, 40, 8, '#101018', '#fff', 2); label('TEEN 12+', 83, H - 34, 18, '#fff');
   }
   function drawShop() {
-    ctx.fillStyle = 'rgba(8,6,20,.94)'; ctx.fillRect(0, 0, W, H); label('BANG & CO', W / 2, 62, 40, '#ffb35a'); label('Cash: $' + P.cash, W / 2, 94, 22, '#7aff9a');
+    ctx.fillStyle = 'rgba(8,6,20,.94)'; ctx.fillRect(0, 0, W, H); label('Bang Auto Parts', W / 2, 62, 40, '#ffb35a'); label('Cash: $' + P.cash, W / 2, 94, 22, '#7aff9a');
     label('Backpack: ' + P.bag.filter(Boolean).length + ' / 9 slots', W / 2 + 230, 94, 16, '#cfe');
     const row = (i, w, y) => {
       rrect(110, y, 740, 56, 12, 'rgba(255,255,255,.08)', w.col, 2); ctx.save(); ctx.translate(160, y + 28); ctx.scale(2, 2); drawWeaponShape(i - 1); ctx.restore(); label(w.n, 230, y + 25, 21, '#fff', 'left'); const st = P.wp[i];
@@ -1486,7 +1445,7 @@ if (!HWY) {
     if (INT) { interiorUpdate(dt); updateBullets(dt); } else {
     if (flowT <= 0) { computeFlow(); flowT = 0.5; }
     for (const c of cars) { if (c === P.veh) continue; if (c.kind === 'traffic') trafficAI(c, dt); else if (c.kind === 'cop' && !c.dead) copAI(c, dt); else stepCar(c, 0, 0, true, dt); }
-    collideCars(); carHits(dt); updatePeds(dt); updateFoes2(dt); updateBullets(dt); updateItems(dt); manage(dt); if (!menu) tickMission(dt); if (!menu) trackArea(dt); }
+    collideCars(); carHits(dt); updatePeds(dt); updateFoes2(dt); updateBullets(dt); updateItems(dt); if (!menu) lawUpdate(dt); manage(dt); if (!menu) tickMission(dt); if (!menu) trackArea(dt); }
     inp.act = false;
     for (const p of parts) { p.life -= dt; if (!p.star) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.05, dt); p.vy *= Math.pow(0.05, dt); } } parts = parts.filter(p => p.life > 0 && (!p.star || (p.host && (p.host.ko > 0 || p.host.down)))); if (parts.length > 400) parts.splice(0, parts.length - 400);
     for (const f of floats) f.life -= dt; floats = floats.filter(f => f.life > 0); for (const m of msgs) m.life -= dt; msgs = msgs.filter(m => m.life > 0); if (banner) { banner.life -= dt; if (banner.life <= 0) banner = null; }
@@ -1497,9 +1456,9 @@ if (!HWY) {
   }
   function startGame(fresh) {
     freshPlayer(); M = { idx: 0, step: -1, run: false, t: 0, car: null, sayT: 0, spawned: false, jobs: 0 }; dayT = 0.3; if (!fresh) loadSave(); useDistrict('bay'); trans = null; clock = 30; rampCd = 0; hold = null; crimeCd = {}; for (const id in WORLDS) for (const j of WORLDS[id].jobs) j.until = 0;
-    cars = []; peds = []; foes = []; bullets = []; items = []; parts = []; floats = []; msgs = []; banner = null; busted = 0; garageT = 0; INT = null;
-    { const tz = zoneBy('tower', 0, 0); P.x = tz.x - 110; P.y = tz.y + 8; } P.a = 0; P.vx = P.vy = 0; P.kills = fresh ? 0 : P.kills; cam.x = P.x; cam.y = P.y; cam.z = 1.4; state = S.PLAY;
-    for (let k = 0; k < 40; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); if (fresh) say('You only have your fists (left click to punch). Walk to the yellow marker at Skyline Tower and talk to the Boss.', '#ffd23f');
+    cars = []; peds = []; foes = []; bullets = []; items = []; parts = []; floats = []; msgs = []; banner = null; busted = 0; garageT = 0; INT = null; OWN = null; LAWV.pull = null; LAWV.clean = 0; LAWV.paid = 0; LAWV.cd = 0; if (fresh) { LAWV.tickets = 0; LAWV.fines = 0; }
+    { const tz = zoneBy('tower', 0, 0); P.x = tz.x - 110; P.y = tz.y + 8; OWN = mkCar(tz.x - 52, tz.y + 6, 0, 'sedan', 'parked', '#e8402a'); OWN.own = true; cars.push(OWN); } P.a = 0; P.vx = P.vy = 0; P.kills = fresh ? 0 : P.kills; cam.x = P.x; cam.y = P.y; cam.z = 1.4; state = S.PLAY;
+    for (let k = 0; k < 40; k++) { spawnTraffic(); spawnPed(); spawnItem(); } computeFlow(); if (fresh) say('Your red sedan is parked beside you: press E to get in. Obey the speed limits and red lights, and keep away from the patrol cars. Then see Dispatch in Skyline Tower.', '#ffd23f');
   }
   function draw() {
     buttons = [];
@@ -1523,7 +1482,7 @@ if (!HWY) {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code)) ev.preventDefault(); if (ev.repeat) return; keys.add(ev.code); ac();
     if (ev.code === 'KeyN') muted = !muted; if (ev.code === 'KeyZ' && showMap) mapMode = mapMode === 'world' ? 'local' : 'world'; if (ev.code === 'KeyM' && state === S.PLAY && !INT) { showMap = !showMap; if (showMap) mapMode = 'world'; ev.preventDefault(); } else if (ev.code === 'Escape' && showMap) showMap = false;
     if (state === S.MENU && (ev.code === 'Enter')) startGame(false);
-    else if (state === S.PLAY) { if (ev.code === 'KeyE') inp.act = true; else if (ev.code === 'KeyQ') P.swap = 1; else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') inp.pick = +ev.code.slice(5) - 1; else if (ev.code === 'Digit0') inp.pick = 99; else if (ev.code === 'KeyP' || ev.code === 'Escape') { state = S.PAUSE; engine(false, 0); } }
+    else if (state === S.PLAY) { if (ev.code === 'KeyE') inp.act = true; else if (ev.code === 'KeyL') { LAWV.limiter = !LAWV.limiter; say(LAWV.limiter ? 'Speed limiter ON: you will not exceed the limit.' : 'Speed limiter OFF: watch the limit yourself!', LAWV.limiter ? '#7affd2' : '#ffb'); } else if (ev.code === 'KeyC') callCar(); else if (ev.code === 'KeyQ') P.swap = 0; else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') inp.pick = +ev.code.slice(5) - 1; else if (ev.code === 'Digit0') inp.pick = 99; else if (ev.code === 'KeyP' || ev.code === 'Escape') { state = S.PAUSE; engine(false, 0); } }
     else if (state === S.TALK) { if (ev.code === 'Escape') { state = S.PLAY; talk = null; } else if (ev.code >= 'Digit1' && ev.code <= 'Digit9') chooseTalk(+ev.code.slice(5) - 1); }
     else if (state === S.PAUSE && (ev.code === 'KeyP' || ev.code === 'Escape')) state = S.PLAY;
     else if ((state === S.SHOP || state === S.BANK || state === S.TRAIN) && (ev.code === 'Escape' || ev.code === 'KeyE')) state = S.PLAY;
@@ -1556,7 +1515,7 @@ if (!HWY) {
   cv.addEventListener('touchend', tEnd, { passive: false }); cv.addEventListener('touchcancel', tEnd, { passive: false });
 
   // ------------------------------------------------------------------ boot
-  WORLDS.bay = buildWorld('bay'); useDistrict('bay'); initStops(); buildMissions(); freshPlayer(); { const tz = zoneBy('tower', 0, 0); P.x = cam.x = tz.x - 110; P.y = cam.y = tz.y + 8; }
+  WORLDS.bay = buildWorld('bay'); WORLDS.pdx = buildWorld('pdx'); for (const k in WORLDS) WORLDS[k].jobs.length = 0; useDistrict('bay'); initStops(); buildMissions(); freshPlayer(); { const tz = zoneBy('tower', 0, 0); P.x = cam.x = tz.x - 110; P.y = cam.y = tz.y + 8; }
   requestAnimationFrame(frame);
-  if (location.hash === '#debug') window.__w = { openTalk, chooseTalk, talkChoices, flags: () => P.flags, talkState: () => talk, trainAt, STOPS, boardTrain, leaveTrain, bossTalk, setClock: v => { clock = v; }, startMission, spawnCop, clock: () => clock, enterCar: enterCar, useDistrict, arrive, WORLDS, DISTS, DIST: () => DIST, trans: () => trans, jobs: () => jobs, dims: () => [NX, NY, WORLD, WORLDY], rideTo, openTrain, INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, NX: () => NX, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
+  if (location.hash === '#debug') window.__w = { LAWV, violate, ticket, lawUpdate, sigState, isSig, roadInfo, nextFor, doFly, callCar, OWNf: () => OWN, openTalk, chooseTalk, talkChoices, flags: () => P.flags, talkState: () => talk, trainAt, STOPS, boardTrain, leaveTrain, bossTalk, setClock: v => { clock = v; }, startMission, spawnCop, clock: () => clock, enterCar: enterCar, useDistrict, arrive, WORLDS, DISTS, DIST: () => DIST, trans: () => trans, jobs: () => jobs, dims: () => [NX, NY, WORLD, WORLDY], rideTo, openTrain, INT: () => INT, enterBuilding, exitInterior, interiorAct, INTERIORS, intSpot, stars, P, S, cars: () => cars, peds: () => peds, foes: () => foes, items: () => items, bullets: () => bullets, M: () => M, MISSIONS, st: () => ({ state, heat, stars: stars(), busted, hp: P.hp, cash: P.cash, nCars: cars.length, nPeds: peds.length, nFoes: foes.length }), step: (dt, n) => { for (let k = 0; k < (n || 1); k++) update(dt || 1 / 60, false); }, startGame, inp, addHeat, zones, zoneBy, cells, solidsNear, pushOut, enterCar, exitCar, nearZone, bust, WEAPONS, startMission, passMission, B, NX: () => NX, keys, touch, setHeat: v => { heat = v; }, setState: s => { state = s; }, draw, node, pointSolid };
 })();
