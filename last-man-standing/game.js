@@ -83,7 +83,7 @@
   addEventListener('keydown', e => { keys.add(e.code); if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); onKey(e.code); });
   addEventListener('keyup', e => keys.delete(e.code));
   const mpos = e => { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; };
-  cv.addEventListener('mousemove', e => { mpos(e); if (locked()) { view.yaw += e.movementX * 0.0028; view.pitch = clamp(view.pitch + e.movementY * 0.0022, -0.6, 1.25); } });
+  cv.addEventListener('mousemove', e => { mpos(e); if (locked()) { view.yaw += e.movementX * 0.0028; view.pitch = clamp(view.pitch + e.movementY * 0.0022, -0.55, 1.1); } });
   cv.addEventListener('mousedown', e => { mpos(e); if (state === 'menu') menuClick(); else { if (!locked() && cv.requestPointerLock) { try { cv.requestPointerLock(); } catch (er) { /* not allowed */ } } mouse.down = true; } e.preventDefault(); }); addEventListener('mouseup', () => { mouse.down = false; });
   cv.addEventListener('wheel', e => { if (player && player.alive && state === 'play') { selectSlot(player, nextSlot(player, e.deltaY > 0 ? 1 : -1)); } e.preventDefault(); }, { passive: false });
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -209,7 +209,7 @@
     storm = { ph: -1, tm: 0, cx: CX, cy: CY, r: IR + 80, sx: CX, sy: CY, sr: IR + 80, nx: CX, ny: CY, nr: IR + 80, shrinking: false, started: false };
     for (const t of actors) { t.x = bus.x; t.y = bus.y; t.a = Math.atan2(bus.dy, bus.dx); }
     for (const t of actors) t.leader = actors.find(q => q.team === t.team); for (const t of actors) if (t.bot && t.leader !== t) t.drop = t.leader.drop || t.drop;
-    view.yaw = Math.atan2(bus.dy, bus.dx); view.pitch = 0.5; cam.x = bus.x; cam.y = bus.y; state = 'bus'; T0 = performance.now(); if (R3) R3.reset();
+    view.yaw = Math.atan2(bus.dy, bus.dx); view.pitch = 0.3; cam.x = bus.x; cam.y = bus.y; state = 'bus'; T0 = performance.now(); if (R3) R3.reset();
   }
   function jump(a) { if (!a.onBus) return; a.onBus = false; a.falling = true; a.fall = 0; a.x = bus.x; a.y = bus.y; a.vx = bus.dx * 120; a.vy = bus.dy * 120; if (a === player) { state = 'play'; storm.started = true; } }
   function nextPhase() {
@@ -262,7 +262,7 @@
     if (keys.has('ArrowLeft')) view.yaw -= 2.4 * dt; if (keys.has('ArrowRight')) view.yaw += 2.4 * dt; if (keys.has('ArrowUp')) view.pitch = clamp(view.pitch - 1.2 * dt, -0.6, 1.25); if (keys.has('ArrowDown')) view.pitch = clamp(view.pitch + 1.2 * dt, -0.6, 1.25);
     const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight'), fx = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), rx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), m = hyp(fx, rx) || 1, c = Math.cos(view.yaw), sn = Math.sin(view.yaw);
     p.crouch = !p.falling && (keys.has('KeyC') || keys.has('ControlLeft')); const spd = p.falling ? GLIDE : p.use ? 90 : p.crouch ? 95 : sprint ? 290 : 215; p.vx = (c * fx - sn * rx) / m * spd * (fx || rx ? 1 : 0); p.vy = (sn * fx + c * rx) / m * spd * (fx || rx ? 1 : 0);
-    p.a = view.yaw; if (mouse.down && !p.falling && !p.use) fire(p);
+    p.a = view.yaw + Math.atan(40 / 900); if (mouse.down && !p.falling && !p.use) fire(p);
     if (p.use) { p.use.left -= dt; if (p.use.left <= 0) { const H_ = HEALS[p.use.t]; p.inv[p.use.t]--; if (H_.hp) p.hp = Math.min(H_.max, p.hp + H_.hp); if (H_.sh) p.sh = Math.min(H_.max, p.sh + H_.sh); p.use = null; blip(700, 0.15, 'triangle', 0.05, 1.5); } }
   }
   function update(dt) {
@@ -338,7 +338,7 @@
   function drawOverlay() {
     const p = player; if (!R3 || !p) return;
     for (const a of actors) { if (!a.alive || a.onBus || a === p || a.falling && a.fall < 0.2) continue; const mate = a.team === p.team; if (!mate && hyp(a.x - cam.x, a.y - cam.y) > 520) continue; const q = R3.project(a.x, a.y, 64 + (a.falling ? (1 - a.fall / FALLT) * BUSH : 0)); if (!q) continue; const bw = 34; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(q.x - bw / 2, q.y, bw, 5); ctx.fillStyle = mate ? '#58d0ff' : '#ff6a6a'; ctx.fillRect(q.x - bw / 2, q.y, bw * clamp(a.hp / 100, 0, 1), 3); if (a.sh > 0) { ctx.fillStyle = '#4aa8ff'; ctx.fillRect(q.x - bw / 2, q.y + 3, bw * clamp(a.sh / 100, 0, 1), 2); } if (mate) txt(a.name, q.x, q.y - 4, 12, '#9ae0ff'); }
-    if (p.alive && state !== 'bus' || p.alive && p.falling) { const cx = W / 2, cy = H / 2 - (view.fp ? 0 : 6), g = 7; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - g - 6, cy); ctx.lineTo(cx - g, cy); ctx.moveTo(cx + g, cy); ctx.lineTo(cx + g + 6, cy); ctx.moveTo(cx, cy - g - 6); ctx.lineTo(cx, cy - g); ctx.moveTo(cx, cy + g); ctx.lineTo(cx, cy + g + 6); ctx.stroke(); }
+    if (p.alive && state !== 'bus' || p.alive && p.falling) { const cx = W / 2, cy = H / 2, g = 7; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - g - 6, cy); ctx.lineTo(cx - g, cy); ctx.moveTo(cx + g, cy); ctx.lineTo(cx + g + 6, cy); ctx.moveTo(cx, cy - g - 6); ctx.lineTo(cx, cy - g); ctx.moveTo(cx, cy + g); ctx.lineTo(cx, cy + g + 6); ctx.stroke(); }
   }
   // ---------------------------------------------------------------- loop
   let last = performance.now();
@@ -349,7 +349,7 @@
   }
   if (location.hash === '#debug') window.__l = { start: startMatch, step: (dt, n) => { for (let i = 0; i < n; i++) update(dt); }, get: () => ({ state, actors, items, storm, bus, player, bullets, buildings, trees }), jump, keys, mouse, fire, hasGun, aliveCount, interact, build, giveWeapon, setMode: i => { sel.mode = i; }, view };
   buildWorld(); makeMini(); items = [];
-  window.LMS = { MAP, FALLT, BUSH, CX, CY, WEAP, RAR, PHN: PH.length, groundCol, view,
+  window.LMS = { MAP, FALLT, BUSH, CX, CY, WEAP, RAR, PHN: PH.length, groundCol, view, biomeAt, POIS,
     get obs() { return obs; }, get buildings() { return buildings; }, get trees() { return trees; }, get rocks() { return rocks; }, get lakes() { return lakes; }, get items() { return items; }, get actors() { return actors; }, get bullets() { return bullets; }, get parts() { return parts; },
     get storm() { return storm; }, get bus() { return bus; }, get state() { return state; }, get player() { return player; }, get focus() { return focus; }, get time() { return time; }, get shake() { return shake; } };
   requestAnimationFrame(frame);
